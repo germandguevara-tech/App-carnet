@@ -52,7 +52,7 @@ function Switch({ value, onChange }) {
   );
 }
 
-function MenuAcciones({ club, abierto, onAbrir, onCerrar, onUsuarios, onWhatsapp, onToggle }) {
+function MenuAcciones({ club, mostrarInscripcionEspecial, abierto, onAbrir, onCerrar, onUsuarios, onWhatsapp, onToggle }) {
   const ref = useRef(null);
 
   useEffect(() => {
@@ -85,6 +85,12 @@ function MenuAcciones({ club, abierto, onAbrir, onCerrar, onUsuarios, onWhatsapp
             <span>🪪 Carnets</span>
             <Switch value={club.carnetsActivos !== false} onChange={() => onToggle(club.id, "carnetsActivos", club.carnetsActivos !== false)} />
           </div>
+          {mostrarInscripcionEspecial && (
+            <div style={itemStyle} onClick={e => e.stopPropagation()}>
+              <span>⭐ Insc. especial</span>
+              <Switch value={club.inscripcionEspecial === true} onChange={() => onToggle(club.id, "inscripcionEspecial", club.inscripcionEspecial === true)} />
+            </div>
+          )}
           <div style={itemStyle} onClick={() => { onWhatsapp(); onCerrar(); }}>
             <span>📱 Enviar WhatsApp</span>
           </div>
@@ -463,99 +469,119 @@ export default function Clubes() {
         </select>
       </div>
 
-      <div style={{ background:"white", borderRadius:12, border:"1px solid #ede5d5", overflow:"hidden" }}>
-        <table style={{ width:"100%", borderCollapse:"collapse" }}>
-          <thead style={{ background:"#f5f0e8" }}>
-            <tr>
-              <th style={s.th}>Club</th>
-              <th style={s.th}>Torneo</th>
-              <th style={{ ...s.th, textAlign:"center" }}>Insc. Especial</th>
-              {!isMobile && <th style={{ ...s.th, textAlign:"center" }}>Galería</th>}
-              {!isMobile && <th style={{ ...s.th, textAlign:"center" }}>Carnets</th>}
-              {!isMobile && <th style={{ ...s.th, textAlign:"center" }}>Usuarios</th>}
-              {!isMobile && <th style={{ ...s.th, textAlign:"center" }}>WhatsApp</th>}
-              {isMobile && <th style={{ ...s.th, textAlign:"center" }}></th>}
-            </tr>
-          </thead>
-          <tbody>
-            {clubesFiltrados.length === 0 && (
-              <tr><td colSpan={isMobile ? 4 : 7} style={{ ...s.td, textAlign:"center", color:"#8a9eaa", padding:"2rem" }}>No se encontraron clubes.</td></tr>
-            )}
-            {clubesFiltrados.map(c => (
-              <tr key={c.id}>
-                <td style={{ ...s.td, fontWeight:600 }}>
-                  <div style={{ display:"flex", alignItems:"center", gap:8 }}>
-                    {c.logoUrl ? (
-                      <img src={urlVisualizacion(c.logoUrl, 80)} style={{ width:32, height:32, borderRadius:"50%", objectFit:"cover", flexShrink:0 }} />
-                    ) : (
-                      <div style={{ width:32, height:32, borderRadius:"50%", background:"#f5f0e8", display:"flex", alignItems:"center", justifyContent:"center", fontSize:16, flexShrink:0 }}>🏟️</div>
-                    )}
-                    {c.nombre}
-                    <button
-                      onClick={() => setModalEditar(c)}
-                      title="Editar nombre"
-                      style={{ background:"none", border:"none", cursor:"pointer", fontSize:12, color:"#8a9eaa", padding:"2px 4px", lineHeight:1 }}
-                    >✏️</button>
-                  </div>
-                </td>
-                <td style={s.td}>{getNombreTorneo(c.torneoId)}</td>
-                <td style={{ ...s.td, textAlign:"center" }}>
-                  {(() => {
-                    const torneoEstado = torneos.find(t => t.id === c.torneoId)?.estado;
-                    if (torneoEstado === "activo") return <span style={{ fontSize:11, color:"#8a9eaa" }}>—</span>;
-                    return (
-                      <div style={{ display:"flex", justifyContent:"center" }}>
-                        <Switch value={c.inscripcionEspecial === true} onChange={() => toggle(c.id, "inscripcionEspecial", c.inscripcionEspecial === true)} />
-                      </div>
-                    );
-                  })()}
-                </td>
-                {!isMobile && (
+      {isMobile ? (
+        <div style={{ background:"white", borderRadius:12, border:"1px solid #ede5d5", overflow:"visible" }}>
+          {clubesFiltrados.length === 0 && (
+            <div style={{ textAlign:"center", color:"#8a9eaa", padding:"2rem", fontSize:13 }}>No se encontraron clubes.</div>
+          )}
+          {clubesFiltrados.map((c, i) => (
+            <div
+              key={c.id}
+              style={{
+                display:"flex", alignItems:"center", gap:10, padding:"10px 12px",
+                borderBottom: i < clubesFiltrados.length - 1 ? "1px solid #f5f0e8" : "none",
+              }}
+            >
+              {c.logoUrl ? (
+                <img src={urlVisualizacion(c.logoUrl, 80)} style={{ width:32, height:32, borderRadius:"50%", objectFit:"cover", flexShrink:0 }} />
+              ) : (
+                <div style={{ width:32, height:32, borderRadius:"50%", background:"#f5f0e8", display:"flex", alignItems:"center", justifyContent:"center", fontSize:16, flexShrink:0 }}>🏟️</div>
+              )}
+              <div style={{ flex:1, minWidth:0 }}>
+                <div style={{ display:"flex", alignItems:"center", gap:4 }}>
+                  <span style={{ fontSize:13, fontWeight:600, color:"#1e3a4a", overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{c.nombre}</span>
+                  <button
+                    onClick={() => setModalEditar(c)}
+                    title="Editar nombre"
+                    style={{ background:"none", border:"none", cursor:"pointer", fontSize:11, color:"#8a9eaa", padding:"2px", lineHeight:1, flexShrink:0 }}
+                  >✏️</button>
+                </div>
+                <div style={{ fontSize:11, color:"#8a9eaa", overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{getNombreTorneo(c.torneoId)}</div>
+              </div>
+              <MenuAcciones
+                club={c}
+                mostrarInscripcionEspecial={torneos.find(t => t.id === c.torneoId)?.estado !== "activo"}
+                abierto={menuAbierto === c.id}
+                onAbrir={() => setMenuAbierto(c.id)}
+                onCerrar={() => setMenuAbierto(null)}
+                onUsuarios={() => setModalUsuarios(c)}
+                onWhatsapp={() => enviarWhatsapp(c)}
+                onToggle={toggle}
+              />
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div style={{ background:"white", borderRadius:12, border:"1px solid #ede5d5", overflow:"hidden" }}>
+          <table style={{ width:"100%", borderCollapse:"collapse" }}>
+            <thead style={{ background:"#f5f0e8" }}>
+              <tr>
+                <th style={s.th}>Club</th>
+                <th style={s.th}>Torneo</th>
+                <th style={{ ...s.th, textAlign:"center" }}>Insc. Especial</th>
+                <th style={{ ...s.th, textAlign:"center" }}>Galería</th>
+                <th style={{ ...s.th, textAlign:"center" }}>Carnets</th>
+                <th style={{ ...s.th, textAlign:"center" }}>Usuarios</th>
+                <th style={{ ...s.th, textAlign:"center" }}>WhatsApp</th>
+              </tr>
+            </thead>
+            <tbody>
+              {clubesFiltrados.length === 0 && (
+                <tr><td colSpan={7} style={{ ...s.td, textAlign:"center", color:"#8a9eaa", padding:"2rem" }}>No se encontraron clubes.</td></tr>
+              )}
+              {clubesFiltrados.map(c => (
+                <tr key={c.id}>
+                  <td style={{ ...s.td, fontWeight:600 }}>
+                    <div style={{ display:"flex", alignItems:"center", gap:8 }}>
+                      {c.logoUrl ? (
+                        <img src={urlVisualizacion(c.logoUrl, 80)} style={{ width:32, height:32, borderRadius:"50%", objectFit:"cover", flexShrink:0 }} />
+                      ) : (
+                        <div style={{ width:32, height:32, borderRadius:"50%", background:"#f5f0e8", display:"flex", alignItems:"center", justifyContent:"center", fontSize:16, flexShrink:0 }}>🏟️</div>
+                      )}
+                      {c.nombre}
+                      <button
+                        onClick={() => setModalEditar(c)}
+                        title="Editar nombre"
+                        style={{ background:"none", border:"none", cursor:"pointer", fontSize:12, color:"#8a9eaa", padding:"2px 4px", lineHeight:1 }}
+                      >✏️</button>
+                    </div>
+                  </td>
+                  <td style={s.td}>{getNombreTorneo(c.torneoId)}</td>
+                  <td style={{ ...s.td, textAlign:"center" }}>
+                    {(() => {
+                      const torneoEstado = torneos.find(t => t.id === c.torneoId)?.estado;
+                      if (torneoEstado === "activo") return <span style={{ fontSize:11, color:"#8a9eaa" }}>—</span>;
+                      return (
+                        <div style={{ display:"flex", justifyContent:"center" }}>
+                          <Switch value={c.inscripcionEspecial === true} onChange={() => toggle(c.id, "inscripcionEspecial", c.inscripcionEspecial === true)} />
+                        </div>
+                      );
+                    })()}
+                  </td>
                   <td style={{ ...s.td, textAlign:"center" }}>
                     <div style={{ display:"flex", justifyContent:"center" }}>
                       <Switch value={c.permitirGaleria} onChange={() => toggle(c.id, "permitirGaleria", c.permitirGaleria)} />
                     </div>
                   </td>
-                )}
-                {!isMobile && (
                   <td style={{ ...s.td, textAlign:"center" }}>
                     <div style={{ display:"flex", justifyContent:"center" }}>
                       <Switch value={c.carnetsActivos !== false} onChange={() => toggle(c.id, "carnetsActivos", c.carnetsActivos !== false)} />
                     </div>
                   </td>
-                )}
-                {!isMobile && (
                   <td style={{ ...s.td, textAlign:"center" }}>
                     <button style={s.btnSm("#1e3a4a")} onClick={() => setModalUsuarios(c)}>👤 Usuarios</button>
                   </td>
-                )}
-                {!isMobile && (
                   <td style={{ ...s.td, textAlign:"center" }}>
                     <button onClick={() => enviarWhatsapp(c)} style={{ background:"#25D366", color:"white", border:"none", borderRadius:8, padding:"6px 14px", fontSize:12, fontWeight:600, cursor:"pointer" }}>
                       📲 Enviar
                     </button>
                   </td>
-                )}
-                {isMobile && (
-                  <td style={{ ...s.td, textAlign:"center" }}>
-                    <div style={{ display:"flex", justifyContent:"center" }}>
-                      <MenuAcciones
-                        club={c}
-                        abierto={menuAbierto === c.id}
-                        onAbrir={() => setMenuAbierto(c.id)}
-                        onCerrar={() => setMenuAbierto(null)}
-                        onUsuarios={() => setModalUsuarios(c)}
-                        onWhatsapp={() => enviarWhatsapp(c)}
-                        onToggle={toggle}
-                      />
-                    </div>
-                  </td>
-                )}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
 
       {modalUsuarios && (
         <ModalUsuarios
