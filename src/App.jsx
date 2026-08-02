@@ -8,6 +8,7 @@ import Verificar from "./pages/Verificar";
 import InscripcionPublica from "./pages/InscripcionPublica";
 import ReinscripcionPublica from "./pages/ReinscripcionPublica";
 import VisualizadorDashboard from "./pages/visualizador/Dashboard";
+import UpdateBanner from "./components/UpdateBanner";
 
 function RutaProtegida({ children, rol }) {
   const { user, userData, loading } = useAuth();
@@ -32,6 +33,7 @@ function RutaLogin() {
 export default function App() {
   return (
     <AuthProvider>
+      <UpdateBanner />
       <BrowserRouter>
         <Routes>
           <Route path="/login" element={<RutaLogin />} />
