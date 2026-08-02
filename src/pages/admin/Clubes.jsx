@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { db, auth, functions } from "../../firebase";
 import { collection, addDoc, getDocs, doc, updateDoc, orderBy, query, where } from "firebase/firestore";
 import { createUserWithEmailAndPassword } from "firebase/auth";
@@ -16,6 +16,17 @@ const s = {
   th: { padding:"10px 14px", fontSize:11, fontWeight:600, color:"#8a9eaa", textTransform:"uppercase", letterSpacing:"0.6px", textAlign:"left", borderBottom:"1px solid #ede5d5", whiteSpace:"nowrap" },
   td: { padding:"12px 14px", fontSize:13, color:"#1e3a4a", borderBottom:"1px solid #f5f0e8", verticalAlign:"middle" },
 };
+
+function useIsMobile() {
+  const [isMobile, setIsMobile] = useState(() => window.innerWidth <= 768);
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 768px)");
+    const handler = e => setIsMobile(e.matches);
+    mq.addEventListener("change", handler);
+    return () => mq.removeEventListener("change", handler);
+  }, []);
+  return isMobile;
+}
 
 function generarNombreLogo(nombre) {
   return nombre
@@ -37,6 +48,48 @@ function Switch({ value, onChange }) {
   return (
     <div onClick={onChange} style={{ width:44, height:24, borderRadius:12, background: value ? "#1a6e4a" : "#ced4da", cursor:"pointer", position:"relative", transition:"background 0.2s", flexShrink:0 }}>
       <div style={{ position:"absolute", top:3, left: value ? 23 : 3, width:18, height:18, borderRadius:"50%", background:"white", transition:"left 0.2s", boxShadow:"0 1px 3px rgba(0,0,0,0.2)" }} />
+    </div>
+  );
+}
+
+function MenuAcciones({ club, abierto, onAbrir, onCerrar, onUsuarios, onWhatsapp, onToggle }) {
+  const ref = useRef(null);
+
+  useEffect(() => {
+    if (!abierto) return;
+    function handleClickFuera(e) {
+      if (ref.current && !ref.current.contains(e.target)) onCerrar();
+    }
+    document.addEventListener("mousedown", handleClickFuera);
+    return () => document.removeEventListener("mousedown", handleClickFuera);
+  }, [abierto]);
+
+  const itemStyle = { display:"flex", alignItems:"center", justifyContent:"space-between", gap:10, padding:"10px 14px", fontSize:13, color:"#1e3a4a", cursor:"pointer" };
+
+  return (
+    <div ref={ref} style={{ position:"relative", display:"inline-block" }}>
+      <button
+        onClick={() => (abierto ? onCerrar() : onAbrir())}
+        style={{ background:"#f5f0e8", border:"none", borderRadius:8, width:32, height:32, fontSize:18, fontWeight:700, color:"#1e3a4a", cursor:"pointer", lineHeight:1 }}
+      >⋯</button>
+      {abierto && (
+        <div style={{ position:"absolute", top:"calc(100% + 4px)", right:0, background:"white", borderRadius:10, boxShadow:"0 4px 16px rgba(0,0,0,0.18)", border:"1px solid #ede5d5", minWidth:190, zIndex:50, overflow:"hidden" }}>
+          <div style={itemStyle} onClick={() => { onUsuarios(); onCerrar(); }}>
+            <span>👥 Usuarios</span>
+          </div>
+          <div style={itemStyle} onClick={e => e.stopPropagation()}>
+            <span>🖼️ Galería</span>
+            <Switch value={club.permitirGaleria} onChange={() => onToggle(club.id, "permitirGaleria", club.permitirGaleria)} />
+          </div>
+          <div style={itemStyle} onClick={e => e.stopPropagation()}>
+            <span>🪪 Carnets</span>
+            <Switch value={club.carnetsActivos !== false} onChange={() => onToggle(club.id, "carnetsActivos", club.carnetsActivos !== false)} />
+          </div>
+          <div style={itemStyle} onClick={() => { onWhatsapp(); onCerrar(); }}>
+            <span>📱 Enviar WhatsApp</span>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -265,6 +318,8 @@ function ModalEditarClub({ club, onClose }) {
 }
 
 export default function Clubes() {
+  const isMobile = useIsMobile();
+  const [menuAbierto, setMenuAbierto] = useState(null);
   const [clubes, setClubes] = useState([]);
   const [torneos, setTorneos] = useState([]);
   const [mostrarForm, setMostrarForm] = useState(false);
@@ -415,15 +470,16 @@ export default function Clubes() {
               <th style={s.th}>Club</th>
               <th style={s.th}>Torneo</th>
               <th style={{ ...s.th, textAlign:"center" }}>Insc. Especial</th>
-              <th style={{ ...s.th, textAlign:"center" }}>Galería</th>
-              <th style={{ ...s.th, textAlign:"center" }}>Carnets</th>
-              <th style={{ ...s.th, textAlign:"center" }}>Usuarios</th>
-              <th style={{ ...s.th, textAlign:"center" }}>WhatsApp</th>
+              {!isMobile && <th style={{ ...s.th, textAlign:"center" }}>Galería</th>}
+              {!isMobile && <th style={{ ...s.th, textAlign:"center" }}>Carnets</th>}
+              {!isMobile && <th style={{ ...s.th, textAlign:"center" }}>Usuarios</th>}
+              {!isMobile && <th style={{ ...s.th, textAlign:"center" }}>WhatsApp</th>}
+              {isMobile && <th style={{ ...s.th, textAlign:"center" }}></th>}
             </tr>
           </thead>
           <tbody>
             {clubesFiltrados.length === 0 && (
-              <tr><td colSpan={7} style={{ ...s.td, textAlign:"center", color:"#8a9eaa", padding:"2rem" }}>No se encontraron clubes.</td></tr>
+              <tr><td colSpan={isMobile ? 4 : 7} style={{ ...s.td, textAlign:"center", color:"#8a9eaa", padding:"2rem" }}>No se encontraron clubes.</td></tr>
             )}
             {clubesFiltrados.map(c => (
               <tr key={c.id}>
@@ -454,24 +510,47 @@ export default function Clubes() {
                     );
                   })()}
                 </td>
-                <td style={{ ...s.td, textAlign:"center" }}>
-                  <div style={{ display:"flex", justifyContent:"center" }}>
-                    <Switch value={c.permitirGaleria} onChange={() => toggle(c.id, "permitirGaleria", c.permitirGaleria)} />
-                  </div>
-                </td>
-                <td style={{ ...s.td, textAlign:"center" }}>
-                  <div style={{ display:"flex", justifyContent:"center" }}>
-                    <Switch value={c.carnetsActivos !== false} onChange={() => toggle(c.id, "carnetsActivos", c.carnetsActivos !== false)} />
-                  </div>
-                </td>
-                <td style={{ ...s.td, textAlign:"center" }}>
-                  <button style={s.btnSm("#1e3a4a")} onClick={() => setModalUsuarios(c)}>👤 Usuarios</button>
-                </td>
-                <td style={{ ...s.td, textAlign:"center" }}>
-                  <button onClick={() => enviarWhatsapp(c)} style={{ background:"#25D366", color:"white", border:"none", borderRadius:8, padding:"6px 14px", fontSize:12, fontWeight:600, cursor:"pointer" }}>
-                    📲 Enviar
-                  </button>
-                </td>
+                {!isMobile && (
+                  <td style={{ ...s.td, textAlign:"center" }}>
+                    <div style={{ display:"flex", justifyContent:"center" }}>
+                      <Switch value={c.permitirGaleria} onChange={() => toggle(c.id, "permitirGaleria", c.permitirGaleria)} />
+                    </div>
+                  </td>
+                )}
+                {!isMobile && (
+                  <td style={{ ...s.td, textAlign:"center" }}>
+                    <div style={{ display:"flex", justifyContent:"center" }}>
+                      <Switch value={c.carnetsActivos !== false} onChange={() => toggle(c.id, "carnetsActivos", c.carnetsActivos !== false)} />
+                    </div>
+                  </td>
+                )}
+                {!isMobile && (
+                  <td style={{ ...s.td, textAlign:"center" }}>
+                    <button style={s.btnSm("#1e3a4a")} onClick={() => setModalUsuarios(c)}>👤 Usuarios</button>
+                  </td>
+                )}
+                {!isMobile && (
+                  <td style={{ ...s.td, textAlign:"center" }}>
+                    <button onClick={() => enviarWhatsapp(c)} style={{ background:"#25D366", color:"white", border:"none", borderRadius:8, padding:"6px 14px", fontSize:12, fontWeight:600, cursor:"pointer" }}>
+                      📲 Enviar
+                    </button>
+                  </td>
+                )}
+                {isMobile && (
+                  <td style={{ ...s.td, textAlign:"center" }}>
+                    <div style={{ display:"flex", justifyContent:"center" }}>
+                      <MenuAcciones
+                        club={c}
+                        abierto={menuAbierto === c.id}
+                        onAbrir={() => setMenuAbierto(c.id)}
+                        onCerrar={() => setMenuAbierto(null)}
+                        onUsuarios={() => setModalUsuarios(c)}
+                        onWhatsapp={() => enviarWhatsapp(c)}
+                        onToggle={toggle}
+                      />
+                    </div>
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>
