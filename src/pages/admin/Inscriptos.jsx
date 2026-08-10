@@ -29,6 +29,19 @@ const MOTIVOS_RECHAZO = [
   "Otro motivo"
 ];
 
+function ThOrdenable({ campo, label, sortBy, sortDir, onSort, style }) {
+  const activo = sortBy === campo;
+  return (
+    <th
+      style={{ ...s.th, ...style, cursor:"pointer", userSelect:"none" }}
+      onClick={() => onSort(campo)}
+      title="Ordenar"
+    >
+      {label} <span style={{ fontSize:9, color: activo ? "#1e3a4a" : "#c9c2b3" }}>{activo ? (sortDir === "asc" ? "▲" : "▼") : "▲▼"}</span>
+    </th>
+  );
+}
+
 function useIsMobile() {
   const [isMobile, setIsMobile] = useState(() => window.innerWidth <= 768);
   useEffect(() => {
@@ -57,7 +70,8 @@ export default function Inscriptos() {
   const [eliminando, setEliminando] = useState(false);
   const [duplicados, setDuplicados] = useState([]);
   const [duplicadosInfo, setDuplicadosInfo] = useState({});
-  const [orden, setOrden] = useState("desc");
+  const [sortBy, setSortBy] = useState("fecha");
+  const [sortDir, setSortDir] = useState("desc");
   const [categoriaFiltro, setCategoriaFiltro] = useState("");
   const [categorias, setCategorias] = useState([]);
   const [todasCategorias, setTodasCategorias] = useState([]);
@@ -68,7 +82,7 @@ export default function Inscriptos() {
   const PORPAGINA = 20;
 
   useEffect(() => { cargarFiltros(); }, []);
-  useEffect(() => { if(torneoFiltro) { setPagina(1); cargarJugadores(); } }, [torneoFiltro, clubFiltro, estadoFiltro, orden, categoriaFiltro]);
+  useEffect(() => { if(torneoFiltro) { setPagina(1); cargarJugadores(); } }, [torneoFiltro, clubFiltro, estadoFiltro, sortBy, sortDir, categoriaFiltro]);
   useEffect(() => { setSeleccionados([]); }, [torneoFiltro, clubFiltro, estadoFiltro, categoriaFiltro]);
   useEffect(() => { setClubFiltro(""); }, [torneoFiltro]);
 
@@ -146,11 +160,7 @@ export default function Inscriptos() {
       if (estadoFiltro) lista = lista.filter(j => j.estado === estadoFiltro);
     }
     if (categoriaFiltro) lista = lista.filter(j => j.categoria === categoriaFiltro);
-    lista = lista.sort((a, b) => {
-      const fechaA = a.creadoEn?.toDate ? a.creadoEn.toDate() : new Date(a.creadoEn || 0);
-      const fechaB = b.creadoEn?.toDate ? b.creadoEn.toDate() : new Date(b.creadoEn || 0);
-      return orden === "desc" ? fechaB - fechaA : fechaA - fechaB;
-    });
+    lista = lista.sort((a, b) => compararJugadores(a, b, sortBy, sortDir));
     setJugadores(lista);
     setLoading(false);
   }
@@ -165,6 +175,33 @@ export default function Inscriptos() {
 
   function getNombreClub(uid) {
     return clubes.find(c => c.uid === uid)?.nombre || "—";
+  }
+
+  function compararJugadores(a, b, campo, dir) {
+    let cmp = 0;
+    if (campo === "apellido") {
+      cmp = `${a.apellido || ""} ${a.nombre || ""}`.localeCompare(`${b.apellido || ""} ${b.nombre || ""}`);
+    } else if (campo === "dni") {
+      const dniA = parseInt(String(a.dni || "").replace(/\./g, ""), 10) || 0;
+      const dniB = parseInt(String(b.dni || "").replace(/\./g, ""), 10) || 0;
+      cmp = dniA - dniB;
+    } else if (campo === "club") {
+      cmp = getNombreClub(a.clubId).localeCompare(getNombreClub(b.clubId));
+    } else {
+      const fechaA = a.creadoEn?.toDate ? a.creadoEn.toDate() : new Date(a.creadoEn || 0);
+      const fechaB = b.creadoEn?.toDate ? b.creadoEn.toDate() : new Date(b.creadoEn || 0);
+      cmp = fechaA - fechaB;
+    }
+    return dir === "desc" ? -cmp : cmp;
+  }
+
+  function handleSort(campo) {
+    if (sortBy === campo) {
+      setSortDir(d => d === "asc" ? "desc" : "asc");
+    } else {
+      setSortBy(campo);
+      setSortDir(campo === "fecha" ? "desc" : "asc");
+    }
   }
 
   async function eliminarJugador() {
@@ -302,9 +339,19 @@ export default function Inscriptos() {
             <option value="">Todas las cat.</option>
             {categorias.map(c => <option key={c} value={c}>{c}</option>)}
           </select>
-          <select style={s.select} value={orden} onChange={e => setOrden(e.target.value)}>
-            <option value="desc">Más recientes</option>
-            <option value="asc">Más antiguos</option>
+          <select
+            style={s.select}
+            value={`${sortBy}-${sortDir}`}
+            onChange={e => { const [campo, dir] = e.target.value.split("-"); setSortBy(campo); setSortDir(dir); }}
+          >
+            <option value="fecha-desc">Más recientes</option>
+            <option value="fecha-asc">Más antiguos</option>
+            <option value="apellido-asc">Apellido A-Z</option>
+            <option value="apellido-desc">Apellido Z-A</option>
+            <option value="dni-asc">DNI menor-mayor</option>
+            <option value="dni-desc">DNI mayor-menor</option>
+            <option value="club-asc">Club A-Z</option>
+            <option value="club-desc">Club Z-A</option>
           </select>
         </div>
       ) : (
@@ -330,10 +377,6 @@ export default function Inscriptos() {
           <select style={{ ...s.select, flex:1, minWidth:110 }} value={categoriaFiltro} onChange={e => setCategoriaFiltro(e.target.value)}>
             <option value="">Todas las cat.</option>
             {categorias.map(c => <option key={c} value={c}>{c}</option>)}
-          </select>
-          <select style={{ ...s.select, flex:1, minWidth:130 }} value={orden} onChange={e => setOrden(e.target.value)}>
-            <option value="desc">Más recientes</option>
-            <option value="asc">Más antiguos</option>
           </select>
         </div>
       )}
@@ -407,13 +450,13 @@ export default function Inscriptos() {
                   <input type="checkbox" checked={seleccionados.length === jugadores.length && jugadores.length > 0} onChange={seleccionarTodos} />
                 </th>
                 <th style={s.th}>Foto</th>
-                <th style={s.th}>Apellido y nombre</th>
-                <th style={s.th}>DNI</th>
+                <ThOrdenable campo="apellido" label="Apellido y nombre" sortBy={sortBy} sortDir={sortDir} onSort={handleSort} />
+                <ThOrdenable campo="dni" label="DNI" sortBy={sortBy} sortDir={sortDir} onSort={handleSort} />
                 <th style={s.th}>Fecha nac.</th>
                 <th style={s.th}>Categoría</th>
-                <th style={s.th}>Club</th>
+                <ThOrdenable campo="club" label="Club" sortBy={sortBy} sortDir={sortDir} onSort={handleSort} />
                 <th style={{ ...s.th, textAlign:"center" }}>Estado</th>
-                <th style={{ ...s.th, textAlign:"center" }}>Fecha</th>
+                <ThOrdenable campo="fecha" label="Fecha" sortBy={sortBy} sortDir={sortDir} onSort={handleSort} style={{ textAlign:"center" }} />
               </tr>
             </thead>
             <tbody>
