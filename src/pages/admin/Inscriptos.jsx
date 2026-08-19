@@ -261,7 +261,7 @@ export default function Inscriptos() {
     const listaConNombres = lista.map(j => {
       const clubNombre = clubes.find(c => c.uid === j.clubId)?.nombre || "";
       const torneoNombre = torneos.find(t => t.id === j.torneoId)?.nombre || "";
-      const rutaCarnet = rutaBase ? `${rutaBase}\\${torneoNombre}\\${clubNombre}\\${j.categoria}-${j.apellido} ${j.nombre}.jpg` : "";
+      const rutaCarnet = rutaBase ? `${rutaBase}\\${torneoNombre}\\${clubNombre}\\${j.categoria}-${j.apellido} ${j.nombre}-${j.dni}.jpg` : "";
       const rutaDniFrente = rutaBase ? `${rutaBase}\\${torneoNombre}\\${clubNombre}\\DNI-F-${j.apellido} ${j.nombre}-${j.dni}.jpg` : "";
       const rutaDniDorso = rutaBase ? `${rutaBase}\\${torneoNombre}\\${clubNombre}\\DNI-D-${j.apellido} ${j.nombre}-${j.dni}.jpg` : "";
       return { ...j, clubNombre, torneoNombre, rutaCarnet, rutaDniFrente, rutaDniDorso };
