@@ -259,8 +259,8 @@ export default function Inscriptos() {
     if (categoriaFiltro) lista = lista.filter(j => j.categoria === categoriaFiltro);
     if (seleccionados.length > 0) lista = lista.filter(j => seleccionados.includes(j.id));
     const listaConNombres = lista.map(j => {
-      const clubNombre = clubes.find(c => c.uid === j.clubId)?.nombre || "";
-      const torneoNombre = torneos.find(t => t.id === j.torneoId)?.nombre || "";
+      const clubNombre = (clubes.find(c => c.uid === j.clubId)?.nombre || "").trim();
+      const torneoNombre = (torneos.find(t => t.id === j.torneoId)?.nombre || "").trim();
       const rutaCarnet = rutaBase ? `${rutaBase}\\${torneoNombre}\\${clubNombre}\\${generarNombreCarnet(j.apellido, j.nombre, j.categoria, j.dni)}` : "";
       const rutaDniFrente = rutaBase ? `${rutaBase}\\${torneoNombre}\\${clubNombre}\\${generarNombreDniFrente(j.apellido, j.nombre, j.dni)}` : "";
       const rutaDniDorso = rutaBase ? `${rutaBase}\\${torneoNombre}\\${clubNombre}\\${generarNombreDniDorso(j.apellido, j.nombre, j.dni)}` : "";
