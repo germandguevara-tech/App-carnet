@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { db } from "../../firebase";
 import { collection, getDocs, doc, getDoc, updateDoc, deleteDoc, query, orderBy } from "firebase/firestore";
-import { urlVisualizacion, generarNombreCarnet, generarNombreDniFrente, generarNombreDniDorso } from "../../utils/drive";
+import { urlVisualizacion, generarNombreCarnet, generarNombreDniFrente, generarNombreDniDorso, renombrarArchivoEnDrive } from "../../utils/drive";
 import { descargarExcel } from "../../utils/excel";
 import { normalizarTexto, normalizarDNI } from "../../utils/texto";
 import ModalReporte from "./ModalReporte";
@@ -217,12 +217,33 @@ export default function Inscriptos() {
     const apellido = normalizarTexto(datosEdit.apellido);
     const nombre = normalizarTexto(datosEdit.nombre);
     const dni = normalizarDNI(datosEdit.dni);
+    const categoria = datosEdit.categoria;
+
+    const j = jugadorSeleccionado;
+    const clubNombre = (clubes.find(c => c.uid === j.clubId)?.nombre || "").trim();
+    const torneoNombre = (torneos.find(t => t.id === j.torneoId)?.nombre || "").trim();
+    if (clubNombre && torneoNombre) {
+      const renombres = [
+        [generarNombreCarnet(j.apellido, j.nombre, j.categoria, j.dni), generarNombreCarnet(apellido, nombre, categoria, dni)],
+        [generarNombreDniFrente(j.apellido, j.nombre, j.dni), generarNombreDniFrente(apellido, nombre, dni)],
+        [generarNombreDniDorso(j.apellido, j.nombre, j.dni), generarNombreDniDorso(apellido, nombre, dni)],
+      ];
+      for (const [nombreActual, nombreNuevo] of renombres) {
+        if (nombreActual === nombreNuevo) continue;
+        try {
+          await renombrarArchivoEnDrive({ torneoNombre, clubNombre, nombreActual, nombreNuevo });
+        } catch (err) {
+          console.error("No se pudo renombrar en Drive:", nombreActual, err);
+        }
+      }
+    }
+
     await updateDoc(doc(db, "jugadores_carnet", jugadorSeleccionado.id), {
       apellido,
       nombre,
       dni,
       fechaNacimiento: datosEdit.fechaNacimiento,
-      categoria: datosEdit.categoria,
+      categoria,
     });
     setEditando(false);
     setJugadorSeleccionado(prev => ({ ...prev, ...datosEdit, apellido, nombre, dni }));

@@ -32,6 +32,15 @@ export async function subirFotoADrive({ archivo, nombreArchivo, torneoNombre, cl
   });
 }
 
+export async function renombrarArchivoEnDrive({ torneoNombre, clubNombre, nombreActual, nombreNuevo }) {
+  if (nombreActual === nombreNuevo) return { ok: true };
+  const response = await fetch(APPS_SCRIPT_URL, {
+    method: "POST",
+    body: JSON.stringify({ action: "renombrar", torneoNombre, clubNombre, nombreActual, nombreNuevo })
+  });
+  return response.json();
+}
+
 export function generarNombreCarnet(apellido, nombre, categoria, dni) {
   const nombreLimpio = `${categoria}-${apellido} ${nombre}-${dni}`
     .toUpperCase()
