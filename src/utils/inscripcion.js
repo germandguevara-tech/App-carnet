@@ -1,0 +1,89 @@
+import { db } from "../firebase";
+import { collection, getDocs, query, where } from "firebase/firestore";
+
+export const MSJ_OTRO_CLUB = "Este jugador ya está inscripto en otro club";
+export const MSJ_SIN_PASES = "Este jugador estuvo inscripto en otro club y este torneo no permite pases";
+
+// ¿La categoría (por nombre) permite pases en este torneo?
+export function categoriaPermitePases(torneo, categorias, categoriaNombre) {
+  if (torneo?.noPermitirPases !== true) return true;
+  const catId = categorias.find(c => c.nombre === categoriaNombre)?.id;
+  const item = (torneo.categorias || []).find(c => typeof c === "object" && c.id === catId);
+  return item?.permitePases === true;
+}
+
+// Revisa si el DNI puede inscribirse en este club según las reglas del torneo.
+// Devuelve null si puede, o el mensaje de error si no.
+// - torneo: datos del torneo (permitirVariosClubes, noPermitirPases, categorias)
+// - categorias: categorías del torneo con { id, nombre, tipo }
+// Solo aplica a categorías de tipo "jugador" (delegados y técnicos quedan afuera).
+export async function verificarOtroClub({ dni, torneo, torneoId, clubId, categorias, categoriaNombre, excluirId }) {
+  if (!dni || !torneoId || torneo?.permitirVariosClubes === true) return null;
+  const tipoNuevo = categorias.find(c => c.nombre === categoriaNombre)?.tipo || "jugador";
+  if (tipoNuevo !== "jugador") return null;
+
+  const snap = await getDocs(query(
+    collection(db, "jugadores_carnet"),
+    where("dni", "==", dni),
+    where("torneoId", "==", torneoId)
+  ));
+  const enOtrosClubes = snap.docs
+    .filter(d => d.id !== excluirId)
+    .map(d => d.data())
+    .filter(j => j.clubId !== clubId && j.estado !== "rechazado")
+    .filter(j => (categorias.find(c => c.nombre === j.categoria)?.tipo || "jugador") === "jugador");
+
+  if (enOtrosClubes.some(j => j.estado !== "inactivo")) return MSJ_OTRO_CLUB;
+  if (enOtrosClubes.length > 0 && !categoriaPermitePases(torneo, categorias, categoriaNombre)) return MSJ_SIN_PASES;
+  return null;
+}
+
+// Devuelve la lista de nombres de categorías que ya tienen el cupo completo
+// para este club (para marcarlas en el desplegable).
+export async function categoriasConCupoCompleto({ torneo, torneoId, clubId, categorias, excluirId }) {
+  const conMax = categorias
+    .map(c => {
+      const item = (torneo?.categorias || []).find(x => typeof x === "object" && x.id === c.id);
+      return { nombre: c.nombre, max: parseInt(item?.maxJugadores) };
+    })
+    .filter(c => c.max > 0);
+  if (!torneoId || !clubId || conMax.length === 0) return [];
+
+  const snap = await getDocs(query(
+    collection(db, "jugadores_carnet"),
+    where("clubId", "==", clubId),
+    where("torneoId", "==", torneoId)
+  ));
+  const ocupados = {};
+  snap.docs.forEach(d => {
+    if (d.id === excluirId) return;
+    const j = d.data();
+    if (["rechazado", "inactivo"].includes(j.estado)) return;
+    ocupados[j.categoria] = (ocupados[j.categoria] || 0) + 1;
+  });
+  return conMax.filter(c => (ocupados[c.nombre] || 0) >= c.max).map(c => c.nombre);
+}
+
+// Revisa el cupo máximo de jugadores de la categoría para este club.
+// Cuentan todas las inscripciones salvo las rechazadas e inactivas.
+// Devuelve null si hay lugar, o el mensaje de error si el cupo está completo.
+export async function verificarCupo({ torneo, torneoId, clubId, categorias, categoriaNombre, excluirId }) {
+  const catId = categorias.find(c => c.nombre === categoriaNombre)?.id;
+  const item = (torneo?.categorias || []).find(c => typeof c === "object" && c.id === catId);
+  const max = parseInt(item?.maxJugadores);
+  if (!max || max <= 0) return null;
+
+  const snap = await getDocs(query(
+    collection(db, "jugadores_carnet"),
+    where("clubId", "==", clubId),
+    where("torneoId", "==", torneoId)
+  ));
+  const ocupados = snap.docs.filter(d => {
+    if (d.id === excluirId) return false;
+    const j = d.data();
+    return j.categoria === categoriaNombre && !["rechazado", "inactivo"].includes(j.estado);
+  }).length;
+
+  if (ocupados >= max) return `El cupo de la categoría ${categoriaNombre} ya está completo (máximo ${max})`;
+  return null;
+}

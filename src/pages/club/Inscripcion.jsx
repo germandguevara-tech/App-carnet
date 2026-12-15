@@ -4,6 +4,7 @@ import { collection, addDoc, getDocs, query, where, updateDoc, doc } from "fireb
 import { subirFotoADrive, generarNombreCarnet, generarNombreDniFrente, generarNombreDniDorso } from "../../utils/drive";
 import { normalizarTexto, normalizarDNI } from "../../utils/texto";
 import ImageCropper from "../../components/ImageCropper";
+import { verificarOtroClub, verificarCupo, categoriasConCupoCompleto } from "../../utils/inscripcion";
 
 const estilos = {
   btn: { width:"100%", background:"#1e3a4a", color:"white", border:"none", borderRadius:12, padding:"14px", fontSize:15, fontWeight:600, cursor:"pointer" },
@@ -159,6 +160,8 @@ export default function Inscripcion({ clubData, userData, torneoActivo, onVolver
   const [fotoDorso, setFotoDorso] = useState(null);     // dataURL string
   const [fotoCarnet, setFotoCarnet] = useState(null);   // dataURL string
   const [categorias, setCategorias] = useState([]);
+  const [torneoConfig, setTorneoConfig] = useState(null);
+  const [categoriasLlenas, setCategoriasLlenas] = useState([]);
   const [loading, setLoading] = useState(false);
   const [progreso, setProgreso] = useState("");
   const [procesando, setProcesando] = useState(false);
@@ -195,12 +198,15 @@ export default function Inscripcion({ clubData, userData, torneoActivo, onVolver
     if (!snapTorneo.empty) {
       const torneoData = snapTorneo.docs[0].data();
       clubData.torneoNombre = torneoData.nombre;
+      setTorneoConfig(torneoData);
       const catItems = torneoData.categorias || [];
       if (catItems.length > 0) {
         const ids = catItems.map(c => typeof c === "string" ? c : c.id);
         const snapCats = await getDocs(collection(db, "categorias_carnet"));
         const todas = snapCats.docs.map(d => ({ id:d.id, ...d.data() }));
-        setCategorias(todas.filter(c => ids.includes(c.id)));
+        const delTorneo = todas.filter(c => ids.includes(c.id));
+        setCategorias(delTorneo);
+        setCategoriasLlenas(await categoriasConCupoCompleto({ torneo: torneoData, torneoId: clubData.torneoId, clubId: userData.clubId, categorias: delTorneo }).catch(() => []));
       }
     }
   }
@@ -251,6 +257,16 @@ export default function Inscripcion({ clubData, userData, torneoActivo, onVolver
       const torneoNombre = clubData?.torneoNombre || "Torneo";
       const clubNombre = clubData?.nombre || "Club";
       let urlCarnet = "", urlDniFrente = "", urlDniDorso = "";
+
+      setProgreso("Verificando jugador...");
+      const errorOtroClub =
+        await verificarOtroClub({ dni, torneo: torneoConfig, torneoId: clubData.torneoId, clubId: userData.clubId, categorias, categoriaNombre: datos.categoria }) ||
+        await verificarCupo({ torneo: torneoConfig, torneoId: clubData.torneoId, clubId: userData.clubId, categorias, categoriaNombre: datos.categoria });
+      if (errorOtroClub) {
+        setError(errorOtroClub);
+        setLoading(false);
+        return;
+      }
 
       setProgreso("Subiendo foto carnet...");
       if (fotoCarnet) {
@@ -497,7 +513,10 @@ export default function Inscripcion({ clubData, userData, torneoActivo, onVolver
                 <label style={estilos.label}>Categoría</label>
                 <select style={{ ...estilos.input, appearance:"none", color:"#1a2e38", WebkitTextFillColor:"#1a2e38" }} value={datos.categoria} onChange={e => setDatos({...datos, categoria:e.target.value})}>
                   <option value="">— Seleccioná la categoría —</option>
-                  {categorias.map(c => <option key={c.id} value={c.nombre}>{c.nombre}</option>)}
+                  {categorias.map(c => {
+                    const llena = categoriasLlenas.includes(c.nombre);
+                    return <option key={c.id} value={c.nombre} disabled={llena}>{c.nombre}{llena ? " (cupo completo)" : ""}</option>;
+                  })}
                 </select>
               </div>
               {error && <div style={{ color:"#c0392b", fontSize:13 }}>{error}</div>}

@@ -5,6 +5,7 @@ import { subirFotoADrive, generarNombreCarnet, generarNombreDniFrente, generarNo
 import { normalizarTexto, normalizarDNI } from "../utils/texto";
 import { useParams } from "react-router-dom";
 import ImageCropper from "../components/ImageCropper";
+import { verificarOtroClub, verificarCupo, categoriasConCupoCompleto } from "../utils/inscripcion";
 
 const estilos = {
   btn: { width:"100%", background:"#1e3a4a", color:"white", border:"none", borderRadius:12, padding:"14px", fontSize:15, fontWeight:600, cursor:"pointer" },
@@ -117,6 +118,7 @@ export default function ReinscripcionPublica() {
   const [clubData, setClubData] = useState(null);
   const [torneoData, setTorneoData] = useState(null);
   const [categorias, setCategorias] = useState([]);
+  const [categoriasLlenas, setCategoriasLlenas] = useState([]);
   const [datos, setDatos] = useState({ apellido:"", nombre:"", dni:"", fechaNacimiento:"", categoria:"" });
   const [fotoFrente, setFotoFrente] = useState(null);
   const [fotoDorso, setFotoDorso] = useState(null);
@@ -176,7 +178,9 @@ export default function ReinscripcionPublica() {
           const ids = catItems.map(c => typeof c === "string" ? c : c.id);
           const snapCats = await getDocs(collection(db, "categorias_carnet"));
           const todas = snapCats.docs.map(d => ({ id:d.id, ...d.data() }));
-          setCategorias(todas.filter(c => ids.includes(c.id)));
+          const delTorneo = todas.filter(c => ids.includes(c.id));
+        setCategorias(delTorneo);
+        setCategoriasLlenas(await categoriasConCupoCompleto({ torneo, torneoId: jugador.torneoId, clubId: jugador.clubId, categorias: delTorneo, excluirId: jugadorId }).catch(() => []));
         }
       }
     } catch(e) {
@@ -245,6 +249,16 @@ export default function ReinscripcionPublica() {
       const torneoNombre = torneoData?.nombre || "Torneo";
       const clubNombre = clubData?.nombre || "Club";
       let urlCarnet = "", urlDniFrente = "", urlDniDorso = "";
+
+      setProgreso("Verificando jugador...");
+      const errorOtroClub =
+        await verificarOtroClub({ dni, torneo: torneoData, torneoId: jugadorData.torneoId, clubId: jugadorData.clubId, categorias, categoriaNombre: datos.categoria, excluirId: jugadorId }) ||
+        await verificarCupo({ torneo: torneoData, torneoId: jugadorData.torneoId, clubId: jugadorData.clubId, categorias, categoriaNombre: datos.categoria, excluirId: jugadorId });
+      if (errorOtroClub) {
+        setError(errorOtroClub);
+        setLoading(false);
+        return;
+      }
 
       setProgreso("Subiendo foto carnet...");
       if (fotoCarnet) { const r = await subirFotoADrive({ archivo:fotoCarnet, nombreArchivo:generarNombreCarnet(apellido, nombre, datos.categoria, dni), torneoNombre, clubNombre }); urlCarnet = r.url; }
@@ -443,7 +457,10 @@ export default function ReinscripcionPublica() {
                   <label style={estilos.label}>Categoría</label>
                   <select style={{ ...estilos.input, color:"#1a2e38", WebkitTextFillColor:"#1a2e38" }} value={datos.categoria} onChange={e => setDatos({...datos, categoria:e.target.value})}>
                     <option value="">— Seleccioná la categoría —</option>
-                    {categorias.map(c => <option key={c.id} value={c.nombre}>{c.nombre}</option>)}
+                    {categorias.map(c => {
+                      const llena = categoriasLlenas.includes(c.nombre);
+                      return <option key={c.id} value={c.nombre} disabled={llena}>{c.nombre}{llena ? " (cupo completo)" : ""}</option>;
+                    })}
                   </select>
                 </div>
                 {error && <div style={{ color:"#c0392b", fontSize:13 }}>{error}</div>}

@@ -7,114 +7,187 @@ const s = {
   btn: { background:"#1e3a4a", color:"white", border:"none", borderRadius:8, padding:"9px 18px", fontSize:13, fontWeight:600, cursor:"pointer" },
   btnSm: (color) => ({ background:color, color:"white", border:"none", borderRadius:6, padding:"4px 10px", fontSize:11, fontWeight:600, cursor:"pointer", whiteSpace:"nowrap" }),
   input: { width:"100%", padding:"9px 12px", border:"1.5px solid #ede5d5", borderRadius:8, fontSize:13, outline:"none", boxSizing:"border-box" },
-  inputSm: { padding:"4px 8px", border:"1.5px solid #ede5d5", borderRadius:6, fontSize:12, outline:"none", boxSizing:"border-box" },
-  inputInline: { padding:"6px 10px", border:"1.5px solid #ede5d5", borderRadius:8, fontSize:12, outline:"none", width:"100%" },
+  inputSm: { padding:"5px 6px", border:"1.5px solid #ede5d5", borderRadius:6, fontSize:12, outline:"none", boxSizing:"border-box" },
   label: { fontSize:11, color:"#4a6070", fontWeight:600, textTransform:"uppercase", letterSpacing:"0.8px", display:"block", marginBottom:4 },
   card: { background:"white", borderRadius:12, padding:"1.25rem 1.5rem", border:"1px solid #ede5d5", marginBottom:"1rem" },
   th: { padding:"10px 14px", fontSize:11, fontWeight:600, color:"#8a9eaa", textTransform:"uppercase", letterSpacing:"0.6px", textAlign:"left", borderBottom:"1px solid #ede5d5", whiteSpace:"nowrap" },
   td: { padding:"12px 14px", fontSize:13, color:"#1e3a4a", borderBottom:"1px solid #f5f0e8", verticalAlign:"middle" },
+  thCat: { padding:"8px 6px", fontSize:10, fontWeight:600, color:"#8a9eaa", textTransform:"uppercase", letterSpacing:"0.5px", textAlign:"left", borderBottom:"1px solid #ede5d5", whiteSpace:"nowrap" },
+  tdCat: { padding:"6px", fontSize:13, color:"#1e3a4a", borderBottom:"1px solid #f5f0e8", verticalAlign:"middle" },
+  opcion: { display:"flex", alignItems:"flex-start", gap:10, background:"#f5f0e8", borderRadius:8, padding:"10px 12px", cursor:"pointer" },
+  check: { marginTop:2, width:16, height:16, cursor:"pointer", flexShrink:0 },
 };
 
 const ESTADO_COLORES = { activo:"#1a6e4a", cerrado:"#c0392b", archivado:"#8a9eaa" };
 const ESTADO_BG = { activo:"#e8f5ee", cerrado:"#fdecea", archivado:"#f5f0e8" };
 
-function EditFormCategorias({
-  catDisponiblesEdit, catEditSelect, setCatEditSelect, agregarCategoriaEdit,
-  pendingCatEditId, setPendingCatEditId, pendingRangosEdit, setPendingRangosEdit,
-  confirmarAgregarCategoriaEdit, categorias, editandoChipEditIdx, setEditandoChipEditIdx,
-  editandoChipEditRangos, setEditandoChipEditRangos, setFormEdit, quitarCategoriaEdit,
-  getNombreCategoria, getChipLabel,
-}) {
+// Ventana emergente: centrada en escritorio, desde abajo en celular
+function Modal({ titulo, onClose, isMobile, children }) {
+  useEffect(() => {
+    const handler = e => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [onClose]);
+
   return (
-    <div>
-      <div style={{ display:"flex", gap:8, marginBottom:8 }}>
-        <select style={{ ...s.input, flex:1 }} value={catEditSelect} onChange={e => setCatEditSelect(e.target.value)}>
-          <option value="">— Agregar categoría —</option>
-          {catDisponiblesEdit.map(c => <option key={c.id} value={c.id}>{c.nombre}</option>)}
-        </select>
-        <button style={s.btnSm("#1e3a4a")} onClick={agregarCategoriaEdit} disabled={!catEditSelect}>+</button>
-      </div>
-
-      {pendingCatEditId && (
-        <div style={{ display:"flex", flexDirection:"column", gap:8, background:"#fffdf5", border:"1px solid #e8d5a0", borderRadius:8, padding:"10px 12px", marginBottom:8 }}>
-          <span style={{ fontSize:13, fontWeight:600, color:"#1e3a4a" }}>{getNombreCategoria(pendingCatEditId)}</span>
-          <div style={{ display:"flex", gap:8, alignItems:"center" }}>
-            <span style={{ fontSize:12, color:"#8a9eaa", whiteSpace:"nowrap" }}>Año nac. desde:</span>
-            <input type="number" style={{ ...s.inputSm, flex:1 }} value={pendingRangosEdit.anioNacDesde} onChange={e => setPendingRangosEdit({...pendingRangosEdit, anioNacDesde:e.target.value})} placeholder="2008" />
-          </div>
-          <div style={{ display:"flex", gap:8, alignItems:"center" }}>
-            <span style={{ fontSize:12, color:"#8a9eaa", whiteSpace:"nowrap" }}>hasta:</span>
-            <input type="number" style={{ ...s.inputSm, flex:1 }} value={pendingRangosEdit.anioNacHasta} onChange={e => setPendingRangosEdit({...pendingRangosEdit, anioNacHasta:e.target.value})} placeholder="2010" />
-          </div>
-          <div style={{ display:"flex", gap:8 }}>
-            <button style={{ ...s.btnSm("#1a6e4a"), flex:1 }} onClick={confirmarAgregarCategoriaEdit}>Confirmar</button>
-            <button style={{ ...s.btnSm("#8a9eaa"), flex:1 }} onClick={() => setPendingCatEditId(null)}>Cancelar</button>
-          </div>
+    <div
+      style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.5)", zIndex:1000, display:"flex", alignItems: isMobile ? "flex-end" : "center", justifyContent:"center", padding: isMobile ? 0 : "1rem" }}
+      onClick={e => { if (e.target === e.currentTarget) onClose(); }}
+    >
+      <div style={{ background:"white", borderRadius: isMobile ? "16px 16px 0 0" : 16, padding:"1.5rem", width:"100%", maxWidth: isMobile ? "none" : 600, maxHeight:"90vh", overflowY:"auto", boxSizing:"border-box", boxShadow:"0 20px 50px rgba(0,0,0,0.25)" }}>
+        <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:"1.25rem" }}>
+          <span style={{ fontWeight:700, fontSize:17, color:"#1e3a4a" }}>{titulo}</span>
+          <button onClick={onClose} style={{ background:"none", border:"none", fontSize:24, cursor:"pointer", color:"#8a9eaa", lineHeight:1, padding:0 }}>×</button>
         </div>
-      )}
-
-      <div style={{ display:"flex", flexWrap:"wrap", gap:8 }}>
-        {(categorias||[]).map((cat, idx) => (
-          editandoChipEditIdx === idx ? (
-            <span key={cat.id} style={{ display:"flex", flexDirection:"column", gap:6, background:"#fffdf5", border:"1px solid #c9a84c", borderRadius:8, padding:"10px 12px", width:"100%" }}>
-              <span style={{ fontSize:13, fontWeight:600, color:"#1e3a4a" }}>{getNombreCategoria(cat.id)}</span>
-              <div style={{ display:"flex", gap:8, alignItems:"center" }}>
-                <span style={{ fontSize:12, color:"#8a9eaa", whiteSpace:"nowrap" }}>Desde:</span>
-                <input type="number" style={{ ...s.inputSm, flex:1 }} value={editandoChipEditRangos.anioNacDesde} onChange={e => setEditandoChipEditRangos({...editandoChipEditRangos, anioNacDesde:e.target.value})} placeholder="desde" />
-              </div>
-              <div style={{ display:"flex", gap:8, alignItems:"center" }}>
-                <span style={{ fontSize:12, color:"#8a9eaa", whiteSpace:"nowrap" }}>Hasta:</span>
-                <input type="number" style={{ ...s.inputSm, flex:1 }} value={editandoChipEditRangos.anioNacHasta} onChange={e => setEditandoChipEditRangos({...editandoChipEditRangos, anioNacHasta:e.target.value})} placeholder="hasta" />
-              </div>
-              <div style={{ display:"flex", gap:8 }}>
-                <button onClick={() => { setFormEdit(prev => ({ ...prev, categorias: prev.categorias.map((c,i) => i===idx ? {...c,...editandoChipEditRangos} : c) })); setEditandoChipEditIdx(null); }} style={{ ...s.btnSm("#1a6e4a"), flex:1 }}>✓ Guardar</button>
-                <button onClick={() => setEditandoChipEditIdx(null)} style={{ ...s.btnSm("#8a9eaa"), flex:1 }}>× Cancelar</button>
-              </div>
-            </span>
-          ) : (
-            <span key={cat.id}
-              onClick={() => { setEditandoChipEditIdx(idx); setEditandoChipEditRangos({ anioNacDesde:cat.anioNacDesde, anioNacHasta:cat.anioNacHasta }); }}
-              style={{ background:"#e8f5ee", border:"1px solid #1a6e4a", borderRadius:6, padding:"6px 12px", fontSize:13, color:"#1a6e4a", display:"flex", alignItems:"center", gap:8, cursor:"pointer" }}>
-              {getChipLabel(cat)}
-              <button onClick={e => { e.stopPropagation(); quitarCategoriaEdit(cat.id); }} style={{ background:"none", border:"none", cursor:"pointer", color:"#c0392b", fontWeight:700, fontSize:16, lineHeight:1 }}>×</button>
-            </span>
-          )
-        ))}
-        {(categorias||[]).length === 0 && !pendingCatEditId && (
-          <span style={{ fontSize:12, color:"#8a9eaa" }}>Ninguna categoría agregada</span>
-        )}
+        {children}
       </div>
     </div>
   );
 }
 
+function Opcion({ checked, onChange, titulo, detalle }) {
+  return (
+    <label style={s.opcion}>
+      <input type="checkbox" style={s.check} checked={checked} onChange={e => onChange(e.target.checked)} />
+      <span>
+        <span style={{ display:"block", fontSize:13, fontWeight:600, color:"#1e3a4a" }}>{titulo}</span>
+        <span style={{ display:"block", fontSize:12, color:"#8a9eaa", marginTop:2 }}>{detalle}</span>
+      </span>
+    </label>
+  );
+}
+
+// Formulario completo del torneo (compartido entre crear y editar)
+// valores: { nombre, temporada, fechaInicioInscripcion, fechaCierreInscripcion, permitirVariosClubes, noPermitirPases, categorias:[{id, anioNacDesde, anioNacHasta, permitePases}] }
+function FormTorneo({ valores, onChange, isMobile, categoriasDisponibles, onQuitarCategoria }) {
+  const [catSelect, setCatSelect] = useState("");
+  const set = campo => e => onChange(prev => ({ ...prev, [campo]: e.target.value }));
+  const setBool = campo => v => onChange(prev => ({ ...prev, [campo]: v }));
+  const cats = valores.categorias || [];
+  const libres = categoriasDisponibles.filter(c => !cats.some(x => x.id === c.id));
+  const getCat = id => categoriasDisponibles.find(c => c.id === id);
+
+  function agregar() {
+    if (!catSelect) return;
+    const nombre = getCat(catSelect)?.nombre || "";
+    const anio = /^\d{4}$/.test(nombre) ? nombre : "";
+    onChange(prev => ({ ...prev, categorias: [...(prev.categorias||[]), { id:catSelect, anioNacDesde:anio, anioNacHasta:anio, permitePases:false }] }));
+    setCatSelect("");
+  }
+
+  function cambiarCat(idx, campo, valor) {
+    onChange(prev => ({ ...prev, categorias: prev.categorias.map((c,i) => i===idx ? { ...c, [campo]:valor } : c) }));
+  }
+
+  return (
+    <div>
+      <div style={{ display:"grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr 1fr", gap:14, marginBottom:16 }}>
+        <div style={{ gridColumn:"1 / -1" }}>
+          <label style={s.label}>Nombre del torneo</label>
+          <input style={s.input} value={valores.nombre||""} onChange={set("nombre")} placeholder="Ej: Torneo Apertura 2026" />
+        </div>
+        <div>
+          <label style={s.label}>Temporada</label>
+          <input style={s.input} value={valores.temporada||""} onChange={set("temporada")} placeholder="2026" />
+        </div>
+        <div>
+          <label style={s.label}>Inicio inscripción</label>
+          <input type="date" style={s.input} value={valores.fechaInicioInscripcion||""} onChange={set("fechaInicioInscripcion")} />
+        </div>
+        <div>
+          <label style={s.label}>Cierre inscripción</label>
+          <input type="date" style={s.input} value={valores.fechaCierreInscripcion||""} onChange={set("fechaCierreInscripcion")} />
+        </div>
+      </div>
+
+      <div style={{ display:"flex", flexDirection:"column", gap:8, marginBottom:16 }}>
+        <Opcion
+          checked={valores.permitirVariosClubes === true}
+          onChange={setBool("permitirVariosClubes")}
+          titulo="Permitir inscribir al mismo jugador en distintos clubes"
+          detalle="Si no está tildado, un jugador solo puede estar inscripto en un club de este torneo." />
+        <Opcion
+          checked={valores.noPermitirPases === true}
+          onChange={setBool("noPermitirPases")}
+          titulo="No permitir pases entre clubes"
+          detalle="Un jugador dado de baja en un club no puede ficharse en otro. Las categorías tildadas en “Pases” son la excepción." />
+      </div>
+
+      <label style={{ ...s.label, marginBottom:2 }}>Categorías del torneo</label>
+      <div style={{ fontSize:12, color:"#8a9eaa", marginBottom:8 }}>Máx.: cantidad máxima de jugadores por club en cada categoría (vacío = sin límite).</div>
+      <div style={{ display:"flex", gap:8, marginBottom:10 }}>
+        <select style={{ ...s.input, flex:1 }} value={catSelect} onChange={e => setCatSelect(e.target.value)}>
+          <option value="">— Agregar categoría —</option>
+          {libres.map(c => <option key={c.id} value={c.id}>{c.nombre}</option>)}
+        </select>
+        <button style={{ ...s.btn, padding:"9px 14px" }} onClick={agregar} disabled={!catSelect}>+</button>
+      </div>
+
+      {cats.length === 0 ? (
+        <div style={{ fontSize:12, color:"#8a9eaa", marginBottom:20 }}>Ninguna categoría agregada</div>
+      ) : (
+        <div style={{ border:"1px solid #ede5d5", borderRadius:8, overflow:"hidden", marginBottom:20 }}>
+          <table style={{ width:"100%", borderCollapse:"collapse" }}>
+            <thead style={{ background:"#f5f0e8" }}>
+              <tr>
+                <th style={{ ...s.thCat, paddingLeft:12 }}>Categoría</th>
+                <th style={s.thCat}>Desde</th>
+                <th style={s.thCat}>Hasta</th>
+                <th style={s.thCat} title="Cantidad máxima de jugadores por club en esta categoría. Vacío = sin límite.">Máx.</th>
+                <th style={{ ...s.thCat, textAlign:"center" }}>Pases</th>
+                <th style={s.thCat}></th>
+              </tr>
+            </thead>
+            <tbody>
+              {cats.map((cat, idx) => {
+                const info = getCat(cat.id);
+                const esJugador = (info?.tipo || "jugador") === "jugador";
+                return (
+                  <tr key={cat.id}>
+                    <td style={{ ...s.tdCat, paddingLeft:12, fontWeight:600 }}>{info?.nombre || cat.id}</td>
+                    <td style={s.tdCat}>
+                      <input type="number" style={{ ...s.inputSm, width: isMobile ? 62 : 80 }} value={cat.anioNacDesde||""} onChange={e => cambiarCat(idx, "anioNacDesde", e.target.value)} placeholder="—" />
+                    </td>
+                    <td style={s.tdCat}>
+                      <input type="number" style={{ ...s.inputSm, width: isMobile ? 62 : 80 }} value={cat.anioNacHasta||""} onChange={e => cambiarCat(idx, "anioNacHasta", e.target.value)} placeholder="—" />
+                    </td>
+                    <td style={s.tdCat}>
+                      <input type="number" min="1" style={{ ...s.inputSm, width: isMobile ? 50 : 64 }} value={cat.maxJugadores||""} onChange={e => cambiarCat(idx, "maxJugadores", e.target.value)} placeholder="∞" title="Vacío = sin límite" />
+                    </td>
+                    <td style={{ ...s.tdCat, textAlign:"center" }}>
+                      {esJugador ? (
+                        <input type="checkbox" style={{ width:16, height:16, cursor: valores.noPermitirPases ? "pointer" : "not-allowed" }}
+                          disabled={!valores.noPermitirPases}
+                          title={valores.noPermitirPases ? "Esta categoría permite pases" : "El torneo ya permite pases en todas las categorías"}
+                          checked={!valores.noPermitirPases || cat.permitePases === true}
+                          onChange={e => cambiarCat(idx, "permitePases", e.target.checked)} />
+                      ) : <span style={{ color:"#c5cfd5" }}>—</span>}
+                    </td>
+                    <td style={{ ...s.tdCat, textAlign:"right", paddingRight:10 }}>
+                      <button onClick={() => onQuitarCategoria(cat.id)} title="Quitar categoría" style={{ background:"none", border:"none", cursor:"pointer", color:"#c0392b", fontWeight:700, fontSize:16, lineHeight:1 }}>×</button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const FORM_VACIO = { nombre:"", fechaInicioInscripcion:"", fechaCierreInscripcion:"", temporada:"", permitirVariosClubes:false, noPermitirPases:false, categorias:[] };
+
 export default function Torneos() {
   const [torneos, setTorneos] = useState([]);
   const [categorias, setCategorias] = useState([]);
   const [mostrarForm, setMostrarForm] = useState(false);
-  const [form, setForm] = useState({ nombre:"", fechaInicioInscripcion:"", fechaCierreInscripcion:"", temporada:"" });
-  // categoriasSeleccionadas: [{id, anioNacDesde, anioNacHasta}]
-  const [categoriasSeleccionadas, setCategoriasSeleccionadas] = useState([]);
-  const [catSelect, setCatSelect] = useState("");
+  const [form, setForm] = useState(FORM_VACIO);
   const [loading, setLoading] = useState(false);
   const [editando, setEditando] = useState(null);
   const [formEdit, setFormEdit] = useState({});
-  const [catEditSelect, setCatEditSelect] = useState("");
-
-  // Create form: pending category awaiting range input
-  const [pendingCatId, setPendingCatId] = useState(null);
-  const [pendingRangos, setPendingRangos] = useState({ anioNacDesde:"", anioNacHasta:"" });
-  const [editandoChipIdx, setEditandoChipIdx] = useState(null);
-  const [editandoChipRangos, setEditandoChipRangos] = useState({ anioNacDesde:"", anioNacHasta:"" });
-
-  // Edit form: pending category
-  const [pendingCatEditId, setPendingCatEditId] = useState(null);
-  const [pendingRangosEdit, setPendingRangosEdit] = useState({ anioNacDesde:"", anioNacHasta:"" });
-  const [editandoChipEditIdx, setEditandoChipEditIdx] = useState(null);
-  const [editandoChipEditRangos, setEditandoChipEditRangos] = useState({ anioNacDesde:"", anioNacHasta:"" });
-
   const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
-  const [modalEditOpen, setModalEditOpen] = useState(false);
 
   useEffect(() => { cargarDatos(); }, []);
 
@@ -132,46 +205,8 @@ export default function Torneos() {
     setCategorias(snapCat.docs.map(d => ({ id:d.id, ...d.data() })));
   }
 
-  function getNombreCategoria(id) {
-    return categorias.find(c => c.id === id)?.nombre || id;
-  }
-
-  function getChipLabel(cat) {
-    const nombre = getNombreCategoria(cat.id);
-    if (cat.anioNacDesde || cat.anioNacHasta) {
-      return `${nombre} (${cat.anioNacDesde||"?"}–${cat.anioNacHasta||"?"})`;
-    }
-    return nombre;
-  }
-
-  // --- Create form category management ---
-  function agregarCategoria() {
-    if (!catSelect || categoriasSeleccionadas.some(c => c.id === catSelect)) return;
-    setPendingCatId(catSelect);
-    setPendingRangos({ anioNacDesde:"", anioNacHasta:"" });
-    setCatSelect("");
-  }
-
-  function confirmarAgregarCategoria() {
-    setCategoriasSeleccionadas(prev => [...prev, { id:pendingCatId, anioNacDesde:pendingRangos.anioNacDesde, anioNacHasta:pendingRangos.anioNacHasta }]);
-    setPendingCatId(null);
-  }
-
-  function quitarCategoria(id) {
-    setCategoriasSeleccionadas(prev => prev.filter(c => c.id !== id));
-  }
-
-  // --- Edit form category management ---
-  function agregarCategoriaEdit() {
-    if (!catEditSelect || (formEdit.categorias||[]).some(c => c.id === catEditSelect)) return;
-    setPendingCatEditId(catEditSelect);
-    setPendingRangosEdit({ anioNacDesde:"", anioNacHasta:"" });
-    setCatEditSelect("");
-  }
-
-  function confirmarAgregarCategoriaEdit() {
-    setFormEdit(prev => ({ ...prev, categorias: [...(prev.categorias||[]), { id:pendingCatEditId, anioNacDesde:pendingRangosEdit.anioNacDesde, anioNacHasta:pendingRangosEdit.anioNacHasta }] }));
-    setPendingCatEditId(null);
+  function quitarCategoriaCrear(id) {
+    setForm(prev => ({ ...prev, categorias: prev.categorias.filter(c => c.id !== id) }));
   }
 
   async function quitarCategoriaEdit(id) {
@@ -187,14 +222,8 @@ export default function Torneos() {
   async function crearTorneo() {
     if (!form.nombre || !form.fechaInicioInscripcion || !form.fechaCierreInscripcion) return;
     setLoading(true);
-    await addDoc(collection(db, "torneos_carnet"), {
-      ...form, categorias: categoriasSeleccionadas, estado:"activo", creadoEn: new Date()
-    });
-    setForm({ nombre:"", fechaInicioInscripcion:"", fechaCierreInscripcion:"", temporada:"" });
-    setCategoriasSeleccionadas([]);
-    setCatSelect("");
-    setPendingCatId(null);
-    setEditandoChipIdx(null);
+    await addDoc(collection(db, "torneos_carnet"), { ...form, estado:"activo", creadoEn: new Date() });
+    setForm(FORM_VACIO);
     setMostrarForm(false);
     await cargarDatos();
     setLoading(false);
@@ -206,23 +235,16 @@ export default function Torneos() {
   }
 
   function iniciarEdicion(t) {
-    console.log("iniciarEdicion - isMobile:", isMobile, "window.innerWidth:", window.innerWidth);
     const cats = (t.categorias || []).map(c =>
-      typeof c === "string" ? { id:c, anioNacDesde:"", anioNacHasta:"" } : c
+      typeof c === "string" ? { id:c, anioNacDesde:"", anioNacHasta:"", permitePases:false } : { permitePases:false, ...c }
     );
-    setFormEdit({ nombre:t.nombre, temporada:t.temporada||"", fechaInicioInscripcion:t.fechaInicioInscripcion, fechaCierreInscripcion:t.fechaCierreInscripcion, categorias:cats });
-    setCatEditSelect("");
-    setPendingCatEditId(null);
-    setEditandoChipEditIdx(null);
+    setFormEdit({
+      nombre:t.nombre, temporada:t.temporada||"",
+      fechaInicioInscripcion:t.fechaInicioInscripcion, fechaCierreInscripcion:t.fechaCierreInscripcion,
+      permitirVariosClubes:t.permitirVariosClubes === true, noPermitirPases:t.noPermitirPases === true,
+      categorias:cats,
+    });
     setEditando(t.id);
-    if (isMobile) setModalEditOpen(true);
-  }
-
-  function cerrarModalEdit() {
-    setModalEditOpen(false);
-    setEditando(null);
-    setPendingCatEditId(null);
-    setEditandoChipEditIdx(null);
   }
 
   async function guardarEdicion(id) {
@@ -231,10 +253,11 @@ export default function Torneos() {
       temporada: formEdit.temporada,
       fechaInicioInscripcion: formEdit.fechaInicioInscripcion,
       fechaCierreInscripcion: formEdit.fechaCierreInscripcion,
+      permitirVariosClubes: formEdit.permitirVariosClubes === true,
+      noPermitirPases: formEdit.noPermitirPases === true,
       categorias: formEdit.categorias || []
     });
     setEditando(null);
-    setModalEditOpen(false);
     await cargarDatos();
   }
 
@@ -249,91 +272,14 @@ export default function Torneos() {
     await cargarDatos();
   }
 
-  const catDisponibles = categorias.filter(c => !categoriasSeleccionadas.some(s => s.id === c.id));
-  const catDisponiblesEdit = categorias.filter(c => !(formEdit.categorias||[]).some(s => s.id === c.id));
+  const btnModal = { ...s.btn, flex:1, padding:"12px 18px", fontSize:14 };
 
   return (
     <div>
       <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:"1.5rem" }}>
         <div style={s.titulo}>🏆 Torneos</div>
-        <button style={s.btn} onClick={() => { setMostrarForm(!mostrarForm); setPendingCatId(null); setEditandoChipIdx(null); }}>+ Nuevo torneo</button>
+        <button style={s.btn} onClick={() => setMostrarForm(true)}>+ Nuevo torneo</button>
       </div>
-
-      {mostrarForm && (
-        <div style={s.card}>
-          <div style={{ display:"grid", gridTemplateColumns:"2fr 1fr 1fr 1fr", gap:12, marginBottom:16 }}>
-            <div>
-              <label style={s.label}>Nombre del torneo</label>
-              <input style={s.input} value={form.nombre} onChange={e => setForm({...form, nombre:e.target.value})} placeholder="Ej: Torneo Apertura 2026" />
-            </div>
-            <div>
-              <label style={s.label}>Temporada</label>
-              <input style={s.input} value={form.temporada} onChange={e => setForm({...form, temporada:e.target.value})} placeholder="2026" />
-            </div>
-            <div>
-              <label style={s.label}>Inicio inscripción</label>
-              <input type="date" style={s.input} value={form.fechaInicioInscripcion} onChange={e => setForm({...form, fechaInicioInscripcion:e.target.value})} />
-            </div>
-            <div>
-              <label style={s.label}>Cierre inscripción</label>
-              <input type="date" style={s.input} value={form.fechaCierreInscripcion} onChange={e => setForm({...form, fechaCierreInscripcion:e.target.value})} />
-            </div>
-          </div>
-
-          <div style={{ marginBottom:16 }}>
-            <label style={s.label}>Categorías del torneo</label>
-            <div style={{ display:"flex", gap:8, marginBottom:8 }}>
-              <select style={{ ...s.input, maxWidth:250 }} value={catSelect} onChange={e => setCatSelect(e.target.value)}>
-                <option value="">— Seleccioná categoría —</option>
-                {catDisponibles.map(c => <option key={c.id} value={c.id}>{c.nombre}</option>)}
-              </select>
-              <button style={s.btn} onClick={agregarCategoria} disabled={!catSelect}>Agregar</button>
-            </div>
-
-            {pendingCatId && (
-              <div style={{ display:"flex", alignItems:"center", gap:8, flexWrap:"wrap", background:"#fffdf5", border:"1px solid #e8d5a0", borderRadius:8, padding:"8px 12px", marginBottom:8 }}>
-                <span style={{ fontSize:12, fontWeight:600, color:"#1e3a4a" }}>{getNombreCategoria(pendingCatId)}</span>
-                <span style={{ fontSize:12, color:"#8a9eaa" }}>Año nac. desde:</span>
-                <input type="number" style={{ ...s.inputSm, width:80 }} value={pendingRangos.anioNacDesde} onChange={e => setPendingRangos({...pendingRangos, anioNacDesde:e.target.value})} placeholder="2008" />
-                <span style={{ fontSize:12, color:"#8a9eaa" }}>hasta:</span>
-                <input type="number" style={{ ...s.inputSm, width:80 }} value={pendingRangos.anioNacHasta} onChange={e => setPendingRangos({...pendingRangos, anioNacHasta:e.target.value})} placeholder="2010" />
-                <button style={s.btnSm("#1a6e4a")} onClick={confirmarAgregarCategoria}>Confirmar</button>
-                <button style={s.btnSm("#8a9eaa")} onClick={() => setPendingCatId(null)}>Cancelar</button>
-              </div>
-            )}
-
-            <div style={{ display:"flex", flexWrap:"wrap", gap:8 }}>
-              {categoriasSeleccionadas.map((cat, idx) => (
-                editandoChipIdx === idx ? (
-                  <span key={cat.id} style={{ display:"flex", alignItems:"center", gap:4, background:"#fffdf5", border:"1px solid #c9a84c", borderRadius:6, padding:"4px 8px", flexWrap:"wrap" }}>
-                    <span style={{ fontSize:12, fontWeight:600, color:"#1e3a4a" }}>{getNombreCategoria(cat.id)}:</span>
-                    <input type="number" style={{ ...s.inputSm, width:70 }} value={editandoChipRangos.anioNacDesde} onChange={e => setEditandoChipRangos({...editandoChipRangos, anioNacDesde:e.target.value})} placeholder="desde" />
-                    <span style={{ fontSize:11, color:"#8a9eaa" }}>–</span>
-                    <input type="number" style={{ ...s.inputSm, width:70 }} value={editandoChipRangos.anioNacHasta} onChange={e => setEditandoChipRangos({...editandoChipRangos, anioNacHasta:e.target.value})} placeholder="hasta" />
-                    <button onClick={() => { setCategoriasSeleccionadas(prev => prev.map((c,i) => i===idx ? {...c,...editandoChipRangos} : c)); setEditandoChipIdx(null); }} style={s.btnSm("#1a6e4a")}>✓</button>
-                    <button onClick={() => setEditandoChipIdx(null)} style={s.btnSm("#8a9eaa")}>×</button>
-                  </span>
-                ) : (
-                  <span key={cat.id}
-                    onClick={() => { setEditandoChipIdx(idx); setEditandoChipRangos({ anioNacDesde:cat.anioNacDesde, anioNacHasta:cat.anioNacHasta }); }}
-                    style={{ background:"#e8f5ee", border:"1px solid #1a6e4a", borderRadius:6, padding:"4px 10px", fontSize:12, color:"#1a6e4a", display:"flex", alignItems:"center", gap:6, cursor:"pointer" }}>
-                    {getChipLabel(cat)}
-                    <button onClick={e => { e.stopPropagation(); quitarCategoria(cat.id); }} style={{ background:"none", border:"none", cursor:"pointer", color:"#c0392b", fontWeight:700, fontSize:14, lineHeight:1 }}>×</button>
-                  </span>
-                )
-              ))}
-              {categoriasSeleccionadas.length === 0 && !pendingCatId && (
-                <span style={{ fontSize:12, color:"#8a9eaa" }}>Ninguna categoría agregada</span>
-              )}
-            </div>
-          </div>
-
-          <div style={{ display:"flex", gap:8 }}>
-            <button style={s.btn} onClick={crearTorneo} disabled={loading}>{loading ? "Guardando..." : "Guardar torneo"}</button>
-            <button style={{ ...s.btn, background:"#8a9eaa" }} onClick={() => { setMostrarForm(false); setPendingCatId(null); setEditandoChipIdx(null); }}>Cancelar</button>
-          </div>
-        </div>
-      )}
 
       {/* Desktop: tabla */}
       {!isMobile && (
@@ -353,84 +299,25 @@ export default function Torneos() {
                 <tr><td colSpan={5} style={{ ...s.td, textAlign:"center", color:"#8a9eaa", padding:"2rem" }}>No hay torneos creados todavía.</td></tr>
               )}
               {torneos.map(t => (
-                editando === t.id ? (
-                  <tr key={t.id} style={{ background:"#fffdf5" }}>
-                    <td style={s.td}><input style={s.inputInline} value={formEdit.nombre} onChange={e => setFormEdit({...formEdit, nombre:e.target.value})} /></td>
-                    <td style={s.td}><input style={s.inputInline} value={formEdit.temporada} onChange={e => setFormEdit({...formEdit, temporada:e.target.value})} /></td>
-                    <td style={s.td}>
-                      <input type="date" style={{ ...s.inputInline, marginBottom:4 }} value={formEdit.fechaInicioInscripcion} onChange={e => setFormEdit({...formEdit, fechaInicioInscripcion:e.target.value})} />
-                      <input type="date" style={s.inputInline} value={formEdit.fechaCierreInscripcion} onChange={e => setFormEdit({...formEdit, fechaCierreInscripcion:e.target.value})} />
-                    </td>
-                    <td style={{ ...s.td, minWidth:240 }}>
-                      <div style={{ display:"flex", gap:6, marginBottom:6 }}>
-                        <select style={{ ...s.inputInline, flex:1 }} value={catEditSelect} onChange={e => setCatEditSelect(e.target.value)}>
-                          <option value="">— Agregar cat. —</option>
-                          {catDisponiblesEdit.map(c => <option key={c.id} value={c.id}>{c.nombre}</option>)}
-                        </select>
-                        <button style={s.btnSm("#1e3a4a")} onClick={agregarCategoriaEdit} disabled={!catEditSelect}>+</button>
-                      </div>
-
-                      {pendingCatEditId && (
-                        <div style={{ display:"flex", alignItems:"center", gap:6, flexWrap:"wrap", background:"#fffdf5", border:"1px solid #e8d5a0", borderRadius:6, padding:"6px 8px", marginBottom:6 }}>
-                          <span style={{ fontSize:11, fontWeight:600, color:"#1e3a4a" }}>{getNombreCategoria(pendingCatEditId)}</span>
-                          <input type="number" style={{ ...s.inputSm, width:65 }} value={pendingRangosEdit.anioNacDesde} onChange={e => setPendingRangosEdit({...pendingRangosEdit, anioNacDesde:e.target.value})} placeholder="desde" />
-                          <span style={{ fontSize:11, color:"#8a9eaa" }}>–</span>
-                          <input type="number" style={{ ...s.inputSm, width:65 }} value={pendingRangosEdit.anioNacHasta} onChange={e => setPendingRangosEdit({...pendingRangosEdit, anioNacHasta:e.target.value})} placeholder="hasta" />
-                          <button style={s.btnSm("#1a6e4a")} onClick={confirmarAgregarCategoriaEdit}>✓</button>
-                          <button style={s.btnSm("#8a9eaa")} onClick={() => setPendingCatEditId(null)}>×</button>
-                        </div>
-                      )}
-
-                      <div style={{ display:"flex", flexWrap:"wrap", gap:4 }}>
-                        {(formEdit.categorias||[]).map((cat, idx) => (
-                          editandoChipEditIdx === idx ? (
-                            <span key={cat.id} style={{ display:"flex", alignItems:"center", gap:3, background:"#fffdf5", border:"1px solid #c9a84c", borderRadius:4, padding:"3px 6px", flexWrap:"wrap" }}>
-                              <span style={{ fontSize:11, fontWeight:600 }}>{getNombreCategoria(cat.id)}:</span>
-                              <input type="number" style={{ ...s.inputSm, width:60 }} value={editandoChipEditRangos.anioNacDesde} onChange={e => setEditandoChipEditRangos({...editandoChipEditRangos, anioNacDesde:e.target.value})} placeholder="desde" />
-                              <span style={{ fontSize:11, color:"#8a9eaa" }}>–</span>
-                              <input type="number" style={{ ...s.inputSm, width:60 }} value={editandoChipEditRangos.anioNacHasta} onChange={e => setEditandoChipEditRangos({...editandoChipEditRangos, anioNacHasta:e.target.value})} placeholder="hasta" />
-                              <button onClick={() => { setFormEdit(prev => ({ ...prev, categorias: prev.categorias.map((c,i) => i===idx ? {...c,...editandoChipEditRangos} : c) })); setEditandoChipEditIdx(null); }} style={s.btnSm("#1a6e4a")}>✓</button>
-                              <button onClick={() => setEditandoChipEditIdx(null)} style={s.btnSm("#8a9eaa")}>×</button>
-                            </span>
-                          ) : (
-                            <span key={cat.id}
-                              onClick={() => { setEditandoChipEditIdx(idx); setEditandoChipEditRangos({ anioNacDesde:cat.anioNacDesde, anioNacHasta:cat.anioNacHasta }); }}
-                              style={{ background:"#e8f5ee", border:"1px solid #1a6e4a", borderRadius:4, padding:"2px 8px", fontSize:11, color:"#1a6e4a", display:"flex", alignItems:"center", gap:4, cursor:"pointer" }}>
-                              {getChipLabel(cat)}
-                              <button onClick={e => { e.stopPropagation(); quitarCategoriaEdit(cat.id); }} style={{ background:"none", border:"none", cursor:"pointer", color:"#c0392b", fontWeight:700, fontSize:12, lineHeight:1 }}>×</button>
-                            </span>
-                          )
-                        ))}
-                      </div>
-                    </td>
-                    <td style={{ ...s.td, textAlign:"center" }}>
-                      <div style={{ display:"flex", gap:6, justifyContent:"center" }}>
-                        <button style={s.btnSm("#1a6e4a")} onClick={() => guardarEdicion(t.id)}>Guardar</button>
-                        <button style={s.btnSm("#8a9eaa")} onClick={() => { setEditando(null); setPendingCatEditId(null); setEditandoChipEditIdx(null); }}>Cancelar</button>
-                      </div>
-                    </td>
-                  </tr>
-                ) : (
-                  <tr key={t.id}>
-                    <td style={{ ...s.td, fontWeight:600 }}>{t.nombre}</td>
-                    <td style={s.td}>{t.temporada || "—"}</td>
-                    <td style={{ ...s.td, fontSize:12 }}>{t.fechaInicioInscripcion} → {t.fechaCierreInscripcion}</td>
-                    <td style={{ ...s.td, textAlign:"center" }}>
-                      <span style={{ background: ESTADO_BG[t.estado], color: ESTADO_COLORES[t.estado], borderRadius:6, padding:"3px 10px", fontSize:12, fontWeight:600 }}>
-                        {t.estado}
-                      </span>
-                    </td>
-                    <td style={{ ...s.td, textAlign:"center" }}>
-                      <div style={{ display:"flex", gap:6, justifyContent:"center" }}>
-                        <button style={{ background:"none", border:"1.5px solid #c9a84c", borderRadius:6, padding:"4px 8px", cursor:"pointer", fontSize:14, color:"#c9a84c" }} onClick={() => iniciarEdicion(t)}>✏️</button>
-                        {t.estado === "activo" && <button style={s.btnSm("#c0392b")} onClick={() => cambiarEstado(t.id, "cerrado")}>Cerrar</button>}
-                        {t.estado === "cerrado" && <button style={s.btnSm("#1a6e4a")} onClick={() => cambiarEstado(t.id, "activo")}>Reabrir</button>}
-                        {t.estado !== "archivado" && <button style={s.btnSm("#8a9eaa")} onClick={() => cambiarEstado(t.id, "archivado")}>Archivar</button>}
-                        <button style={{ background:"none", border:"1.5px solid #c0392b", borderRadius:6, padding:"4px 8px", cursor:"pointer", fontSize:14, color:"#c0392b" }} onClick={() => eliminarTorneo(t.id)}>✕</button>
-                      </div>
-                    </td>
-                  </tr>
-                )
+                <tr key={t.id}>
+                  <td style={{ ...s.td, fontWeight:600 }}>{t.nombre}</td>
+                  <td style={s.td}>{t.temporada || "—"}</td>
+                  <td style={{ ...s.td, fontSize:12 }}>{t.fechaInicioInscripcion} → {t.fechaCierreInscripcion}</td>
+                  <td style={{ ...s.td, textAlign:"center" }}>
+                    <span style={{ background: ESTADO_BG[t.estado], color: ESTADO_COLORES[t.estado], borderRadius:6, padding:"3px 10px", fontSize:12, fontWeight:600 }}>
+                      {t.estado}
+                    </span>
+                  </td>
+                  <td style={{ ...s.td, textAlign:"center" }}>
+                    <div style={{ display:"flex", gap:6, justifyContent:"center" }}>
+                      <button style={{ background:"none", border:"1.5px solid #c9a84c", borderRadius:6, padding:"4px 8px", cursor:"pointer", fontSize:14, color:"#c9a84c" }} onClick={() => iniciarEdicion(t)}>✏️</button>
+                      {t.estado === "activo" && <button style={s.btnSm("#c0392b")} onClick={() => cambiarEstado(t.id, "cerrado")}>Cerrar</button>}
+                      {t.estado === "cerrado" && <button style={s.btnSm("#1a6e4a")} onClick={() => cambiarEstado(t.id, "activo")}>Reabrir</button>}
+                      {t.estado !== "archivado" && <button style={s.btnSm("#8a9eaa")} onClick={() => cambiarEstado(t.id, "archivado")}>Archivar</button>}
+                      <button style={{ background:"none", border:"1.5px solid #c0392b", borderRadius:6, padding:"4px 8px", cursor:"pointer", fontSize:14, color:"#c0392b" }} onClick={() => eliminarTorneo(t.id)}>✕</button>
+                    </div>
+                  </td>
+                </tr>
               ))}
             </tbody>
           </table>
@@ -469,68 +356,26 @@ export default function Torneos() {
         </div>
       )}
 
-      {/* Modal de edición para mobile */}
-      {modalEditOpen && editando && (
-        <div
-          style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.5)", zIndex:1000, display:"flex", alignItems:"flex-end", justifyContent:"center" }}
-          onClick={e => { if (e.target === e.currentTarget) cerrarModalEdit(); }}
-        >
-          <div style={{ background:"white", borderRadius:"16px 16px 0 0", padding:"1.5rem", width:"100%", maxHeight:"90vh", overflowY:"auto" }}>
-            <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:"1.25rem" }}>
-              <span style={{ fontWeight:700, fontSize:17, color:"#1e3a4a" }}>Editar torneo</span>
-              <button onClick={cerrarModalEdit} style={{ background:"none", border:"none", fontSize:24, cursor:"pointer", color:"#8a9eaa", lineHeight:1, padding:0 }}>×</button>
-            </div>
-
-            <div style={{ marginBottom:14 }}>
-              <label style={s.label}>Nombre del torneo</label>
-              <input style={s.input} value={formEdit.nombre||""} onChange={e => setFormEdit({...formEdit, nombre:e.target.value})} placeholder="Ej: Torneo Apertura 2026" />
-            </div>
-
-            <div style={{ marginBottom:14 }}>
-              <label style={s.label}>Temporada</label>
-              <input style={s.input} value={formEdit.temporada||""} onChange={e => setFormEdit({...formEdit, temporada:e.target.value})} placeholder="2026" />
-            </div>
-
-            <div style={{ marginBottom:14 }}>
-              <label style={s.label}>Inicio inscripción</label>
-              <input type="date" style={s.input} value={formEdit.fechaInicioInscripcion||""} onChange={e => setFormEdit({...formEdit, fechaInicioInscripcion:e.target.value})} />
-            </div>
-
-            <div style={{ marginBottom:14 }}>
-              <label style={s.label}>Cierre inscripción</label>
-              <input type="date" style={s.input} value={formEdit.fechaCierreInscripcion||""} onChange={e => setFormEdit({...formEdit, fechaCierreInscripcion:e.target.value})} />
-            </div>
-
-            <div style={{ marginBottom:20 }}>
-              <label style={{ ...s.label, marginBottom:8 }}>Categorías</label>
-              <EditFormCategorias
-                catDisponiblesEdit={catDisponiblesEdit}
-                catEditSelect={catEditSelect}
-                setCatEditSelect={setCatEditSelect}
-                agregarCategoriaEdit={agregarCategoriaEdit}
-                pendingCatEditId={pendingCatEditId}
-                setPendingCatEditId={setPendingCatEditId}
-                pendingRangosEdit={pendingRangosEdit}
-                setPendingRangosEdit={setPendingRangosEdit}
-                confirmarAgregarCategoriaEdit={confirmarAgregarCategoriaEdit}
-                categorias={formEdit.categorias}
-                editandoChipEditIdx={editandoChipEditIdx}
-                setEditandoChipEditIdx={setEditandoChipEditIdx}
-                editandoChipEditRangos={editandoChipEditRangos}
-                setEditandoChipEditRangos={setEditandoChipEditRangos}
-                setFormEdit={setFormEdit}
-                quitarCategoriaEdit={quitarCategoriaEdit}
-                getNombreCategoria={getNombreCategoria}
-                getChipLabel={getChipLabel}
-              />
-            </div>
-
-            <div style={{ display:"flex", gap:10 }}>
-              <button style={{ ...s.btn, flex:1, padding:"12px 18px", fontSize:14 }} onClick={() => guardarEdicion(editando)}>Guardar cambios</button>
-              <button style={{ ...s.btn, background:"#8a9eaa", flex:1, padding:"12px 18px", fontSize:14 }} onClick={cerrarModalEdit}>Cancelar</button>
-            </div>
+      {/* Ventana: crear torneo */}
+      {mostrarForm && (
+        <Modal titulo="Nuevo torneo" onClose={() => setMostrarForm(false)} isMobile={isMobile}>
+          <FormTorneo valores={form} onChange={setForm} isMobile={isMobile} categoriasDisponibles={categorias} onQuitarCategoria={quitarCategoriaCrear} />
+          <div style={{ display:"flex", gap:10 }}>
+            <button style={btnModal} onClick={crearTorneo} disabled={loading}>{loading ? "Guardando..." : "Guardar torneo"}</button>
+            <button style={{ ...btnModal, background:"#8a9eaa" }} onClick={() => setMostrarForm(false)}>Cancelar</button>
           </div>
-        </div>
+        </Modal>
+      )}
+
+      {/* Ventana: editar torneo */}
+      {editando && (
+        <Modal titulo="Editar torneo" onClose={() => setEditando(null)} isMobile={isMobile}>
+          <FormTorneo valores={formEdit} onChange={setFormEdit} isMobile={isMobile} categoriasDisponibles={categorias} onQuitarCategoria={quitarCategoriaEdit} />
+          <div style={{ display:"flex", gap:10 }}>
+            <button style={btnModal} onClick={() => guardarEdicion(editando)}>Guardar cambios</button>
+            <button style={{ ...btnModal, background:"#8a9eaa" }} onClick={() => setEditando(null)}>Cancelar</button>
+          </div>
+        </Modal>
       )}
     </div>
   );
