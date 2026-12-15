@@ -5,7 +5,7 @@ import { urlVisualizacion, generarNombreCarnet, generarNombreDniFrente, generarN
 import { descargarExcel } from "../../utils/excel";
 import { normalizarTexto, normalizarDNI } from "../../utils/texto";
 import ModalReporte from "./ModalReporte";
-import { verificarOtroClub, verificarCupo } from "../../utils/inscripcion";
+import { verificarReglas } from "../../utils/inscripcion";
 
 const s = {
   titulo: { fontSize:22, fontWeight:600, color:"#1e3a4a", margin:0 },
@@ -171,10 +171,8 @@ export default function Inscriptos() {
     const j = jugadorSeleccionado?.id === id ? jugadorSeleccionado : jugadores.find(x => x.id === id);
     if (j && ["inactivo", "reactivacion_solicitada"].includes(j.estado) && ["habilitado", "pendiente"].includes(estado)) {
       const torneo = torneos.find(t => t.id === j.torneoId);
-      const errorOtroClub =
-        await verificarOtroClub({ dni: j.dni, torneo, torneoId: j.torneoId, clubId: j.clubId, categorias: todasCategorias, categoriaNombre: j.categoria, excluirId: id }) ||
-        await verificarCupo({ torneo, torneoId: j.torneoId, clubId: j.clubId, categorias: todasCategorias, categoriaNombre: j.categoria, excluirId: id });
-      if (errorOtroClub && !confirm(`${errorOtroClub}.\n\n¿Reactivarlo igual?`)) return;
+      const errores = await verificarReglas({ dni: j.dni, torneo, torneoId: j.torneoId, clubId: j.clubId, categorias: todasCategorias, categoriaNombre: j.categoria, excluirId: id });
+      if (errores.length > 0 && !confirm(`• ${errores.join("\n• ")}\n\n¿Reactivarlo igual?`)) return;
     }
     await updateDoc(doc(db, "jugadores_carnet", id), { estado, motivoRechazo: motivo, revisadoEn: new Date() });
     await cargarJugadores();

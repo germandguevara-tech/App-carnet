@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { db } from "../../firebase";
 import { collection, getDocs, query, where, doc, getDoc, updateDoc } from "firebase/firestore";
 import { urlVisualizacion } from "../../utils/drive";
+import { verificarReactivacion } from "../../utils/inscripcion";
 
 const ESTADO_INFO = {
   pendiente: { bg:"#fff8e1", color:"#c9a84c", texto:"⏳ Pendiente" },
@@ -9,6 +10,7 @@ const ESTADO_INFO = {
   rechazado: { bg:"#fdecea", color:"#c0392b", texto:"❌ Rechazado" },
   baja_solicitada: { bg:"#f5f0e8", color:"#8a9eaa", texto:"📋 Baja solicitada" },
   inactivo: { bg:"#f5f0e8", color:"#444", texto:"🚫 Inactivo" },
+  reactivacion_solicitada: { bg:"#e8f0ff", color:"#2563eb", texto:"🔄 Reactivación solicitada" },
 };
 
 export default function MisJugadores({ userData, clubData, onVolver, onReinscribir }) {
@@ -18,6 +20,7 @@ export default function MisJugadores({ userData, clubData, onVolver, onReinscrib
   const [filtroCategoria, setFiltroCategoria] = useState("");
   const [busqueda, setBusqueda] = useState("");
   const [loading, setLoading] = useState(true);
+  const [revisandoId, setRevisandoId] = useState(null);
   const inscripcionVerificada = useRef(false);
 
   useEffect(() => {
@@ -61,7 +64,24 @@ export default function MisJugadores({ userData, clubData, onVolver, onReinscrib
     await cargarJugadores(inscripcionActiva);
   }
 
-  const jugadoresVisibles = inscripcionActiva ? jugadores : jugadores.filter(j => j.estado === "habilitado");
+  async function solicitarReactivacion(j) {
+    setRevisandoId(j.id);
+    try {
+      const errores = await verificarReactivacion(j);
+      if (errores.length > 0) {
+        alert(`No se puede solicitar la reactivación:\n\n• ${errores.join("\n• ")}`);
+        return;
+      }
+      await updateDoc(doc(db, "jugadores_carnet", j.id), { estado:"reactivacion_solicitada" });
+      await cargarJugadores(inscripcionActiva);
+    } catch (err) {
+      alert("Error al solicitar la reactivación: " + err.message);
+    } finally {
+      setRevisandoId(null);
+    }
+  }
+
+  const jugadoresVisibles =inscripcionActiva ? jugadores : jugadores.filter(j => j.estado === "habilitado");
   const categorias = [...new Set(jugadoresVisibles.map(j => j.categoria).filter(Boolean))];
 
   const jugadoresFiltrados = jugadoresVisibles.filter(j => {
@@ -166,10 +186,11 @@ export default function MisJugadores({ userData, clubData, onVolver, onReinscrib
                 )}
                 {j.estado === "inactivo" && inscripcionActiva && (
                   <button
-                    onClick={() => updateDoc(doc(db, "jugadores_carnet", j.id), { estado:"reactivacion_solicitada" }).then(() => cargarJugadores(inscripcionActiva))}
-                    style={{ background:"#1e3a4a", color:"white", border:"none", borderRadius:8, padding:"6px 12px", fontSize:11, fontWeight:600, cursor:"pointer" }}
+                    onClick={() => solicitarReactivacion(j)}
+                    disabled={revisandoId === j.id}
+                    style={{ background:"#1e3a4a", color:"white", border:"none", borderRadius:8, padding:"6px 12px", fontSize:11, fontWeight:600, cursor:"pointer", opacity: revisandoId === j.id ? 0.6 : 1 }}
                   >
-                    🔄 Solicitar reactivación
+                    {revisandoId === j.id ? "Revisando..." : "🔄 Solicitar reactivación"}
                   </button>
                 )}
               </div>

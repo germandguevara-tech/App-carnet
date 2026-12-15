@@ -4,7 +4,7 @@ import { collection, addDoc, getDocs, query, where, updateDoc, doc } from "fireb
 import { subirFotoADrive, generarNombreCarnet, generarNombreDniFrente, generarNombreDniDorso } from "../../utils/drive";
 import { normalizarTexto, normalizarDNI } from "../../utils/texto";
 import ImageCropper from "../../components/ImageCropper";
-import { verificarOtroClub, verificarCupo, categoriasConCupoCompleto } from "../../utils/inscripcion";
+import { verificarReglas, categoriasConCupoCompleto } from "../../utils/inscripcion";
 
 const estilos = {
   btn: { width:"100%", background:"#1e3a4a", color:"white", border:"none", borderRadius:12, padding:"14px", fontSize:15, fontWeight:600, cursor:"pointer" },
@@ -259,11 +259,9 @@ export default function Inscripcion({ clubData, userData, torneoActivo, onVolver
       let urlCarnet = "", urlDniFrente = "", urlDniDorso = "";
 
       setProgreso("Verificando jugador...");
-      const errorOtroClub =
-        await verificarOtroClub({ dni, torneo: torneoConfig, torneoId: clubData.torneoId, clubId: userData.clubId, categorias, categoriaNombre: datos.categoria }) ||
-        await verificarCupo({ torneo: torneoConfig, torneoId: clubData.torneoId, clubId: userData.clubId, categorias, categoriaNombre: datos.categoria });
-      if (errorOtroClub) {
-        setError(errorOtroClub);
+      const errores = await verificarReglas({ dni, torneo: torneoConfig, torneoId: clubData.torneoId, clubId: userData.clubId, categorias, categoriaNombre: datos.categoria });
+      if (errores.length > 0) {
+        setError(errores.join(". "));
         setLoading(false);
         return;
       }

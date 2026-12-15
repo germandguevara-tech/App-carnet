@@ -1,5 +1,5 @@
 import { db } from "../firebase";
-import { collection, getDocs, query, where } from "firebase/firestore";
+import { collection, getDocs, getDoc, doc, query, where } from "firebase/firestore";
 
 export const MSJ_OTRO_CLUB = "Este jugador ya está inscripto en otro club";
 export const MSJ_SIN_PASES = "Este jugador estuvo inscripto en otro club y este torneo no permite pases";
@@ -86,4 +86,28 @@ export async function verificarCupo({ torneo, torneoId, clubId, categorias, cate
 
   if (ocupados >= max) return `El cupo de la categoría ${categoriaNombre} ya está completo (máximo ${max})`;
   return null;
+}
+
+// Corre todas las reglas (otro club / pases y cupo) y devuelve la lista de avisos.
+// Lista vacía = puede inscribirse.
+export async function verificarReglas(args) {
+  const errores = [];
+  const otroClub = await verificarOtroClub(args);
+  if (otroClub) errores.push(otroClub);
+  const cupo = await verificarCupo(args);
+  if (cupo) errores.push(cupo);
+  return errores;
+}
+
+// Igual que verificarReglas, pero carga el torneo y las categorías a partir del jugador.
+// Se usa al pedir una reactivación desde la app del club.
+export async function verificarReactivacion(jugador) {
+  const torneoSnap = await getDoc(doc(db, "torneos_carnet", jugador.torneoId));
+  if (!torneoSnap.exists()) return [];
+  const snapCats = await getDocs(collection(db, "categorias_carnet"));
+  const categorias = snapCats.docs.map(d => ({ id:d.id, ...d.data() }));
+  return verificarReglas({
+    dni: jugador.dni, torneo: torneoSnap.data(), torneoId: jugador.torneoId, clubId: jugador.clubId,
+    categorias, categoriaNombre: jugador.categoria, excluirId: jugador.id,
+  });
 }

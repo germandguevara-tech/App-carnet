@@ -5,7 +5,7 @@ import { subirFotoADrive, generarNombreCarnet, generarNombreDniFrente, generarNo
 import { normalizarTexto, normalizarDNI } from "../utils/texto";
 import { useParams } from "react-router-dom";
 import ImageCropper from "../components/ImageCropper";
-import { verificarOtroClub, verificarCupo, categoriasConCupoCompleto } from "../utils/inscripcion";
+import { verificarReglas, categoriasConCupoCompleto } from "../utils/inscripcion";
 
 const estilos = {
   btn: { width:"100%", background:"#1e3a4a", color:"white", border:"none", borderRadius:12, padding:"14px", fontSize:15, fontWeight:600, cursor:"pointer" },
@@ -251,11 +251,9 @@ export default function ReinscripcionPublica() {
       let urlCarnet = "", urlDniFrente = "", urlDniDorso = "";
 
       setProgreso("Verificando jugador...");
-      const errorOtroClub =
-        await verificarOtroClub({ dni, torneo: torneoData, torneoId: jugadorData.torneoId, clubId: jugadorData.clubId, categorias, categoriaNombre: datos.categoria, excluirId: jugadorId }) ||
-        await verificarCupo({ torneo: torneoData, torneoId: jugadorData.torneoId, clubId: jugadorData.clubId, categorias, categoriaNombre: datos.categoria, excluirId: jugadorId });
-      if (errorOtroClub) {
-        setError(errorOtroClub);
+      const errores = await verificarReglas({ dni, torneo: torneoData, torneoId: jugadorData.torneoId, clubId: jugadorData.clubId, categorias, categoriaNombre: datos.categoria, excluirId: jugadorId });
+      if (errores.length > 0) {
+        setError(errores.join(". "));
         setLoading(false);
         return;
       }
