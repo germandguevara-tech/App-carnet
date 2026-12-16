@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { db } from "../../firebase";
 import { collection, getDocs, doc, getDoc, updateDoc, deleteDoc, query, orderBy } from "firebase/firestore";
-import { urlVisualizacion, generarNombreCarnet, generarNombreDniFrente, generarNombreDniDorso, renombrarArchivoEnDrive, carpetaDriveDe } from "../../utils/drive";
+import { urlVisualizacion, renombrarArchivoPorId, carpetaDriveDe, idDeUrlDrive, nombresArchivosGuardados, nombresArchivosJugador } from "../../utils/drive";
 import { descargarExcel } from "../../utils/excel";
 import { normalizarTexto, normalizarDNI } from "../../utils/texto";
 import ModalReporte from "./ModalReporte";
@@ -229,19 +229,25 @@ export default function Inscriptos() {
 
     const j = jugadorSeleccionado;
     const { torneoNombre, clubNombre } = carpetaDriveDe(j, torneos, clubes);
-    if (clubNombre && torneoNombre) {
-      const renombres = [
-        [generarNombreCarnet(j.apellido, j.nombre, j.categoria, j.dni), generarNombreCarnet(apellido, nombre, categoria, dni)],
-        [generarNombreDniFrente(j.apellido, j.nombre, j.dni), generarNombreDniFrente(apellido, nombre, dni)],
-        [generarNombreDniDorso(j.apellido, j.nombre, j.dni), generarNombreDniDorso(apellido, nombre, dni)],
-      ];
-      for (const [nombreActual, nombreNuevo] of renombres) {
-        if (nombreActual === nombreNuevo) continue;
-        try {
-          await renombrarArchivoEnDrive({ torneoNombre, clubNombre, nombreActual, nombreNuevo });
-        } catch (err) {
-          console.error("No se pudo renombrar en Drive:", nombreActual, err);
-        }
+    const fallos = [];
+    // Se renombra cada archivo por su ID (no depende del nombre actual ni de la carpeta)
+    const actuales = nombresArchivosGuardados(j);
+    const nuevos = nombresArchivosJugador({ apellido, nombre, dni, categoria });
+    const nombresFinales = { ...actuales };
+    const archivos = [
+      ["Foto carnet", "carnet", j.fotoCarnetUrl],
+      ["DNI frente", "dniFrente", j.fotoDniFrente],
+      ["DNI dorso", "dniDorso", j.fotoDniDorso],
+    ];
+    for (const [foto, clave, url] of archivos) {
+      const fileId = idDeUrlDrive(url);
+      if (!fileId || actuales[clave] === nuevos[clave]) continue;
+      try {
+        const res = await renombrarArchivoPorId(fileId, nuevos[clave]);
+        if (res?.ok) nombresFinales[clave] = nuevos[clave];
+        else fallos.push({ foto, nombreNuevo: nuevos[clave], error: res?.error || "error desconocido" });
+      } catch (err) {
+        fallos.push({ foto, nombreNuevo: nuevos[clave], error: err.message });
       }
     }
 
@@ -251,10 +257,20 @@ export default function Inscriptos() {
       dni,
       fechaNacimiento: datosEdit.fechaNacimiento,
       categoria,
+      // Nombres con los que quedaron los archivos en Drive (para el Excel)
+      nombresArchivos: nombresFinales,
     });
     setEditando(false);
     setJugadorSeleccionado(prev => ({ ...prev, ...datosEdit, apellido, nombre, dni }));
     await cargarJugadores();
+    if (fallos.length > 0) {
+      alert(
+        "⚠️ Los datos se guardaron, pero no se pudo renombrar en Drive:\n\n" +
+        fallos.map(f => `• ${f.foto}: ${f.error}`).join("\n") +
+        `\n\nRevisá la carpeta "${torneoNombre} / ${clubNombre}" y renombrá a mano:\n` +
+        fallos.map(f => `• ${f.nombreNuevo}`).join("\n")
+      );
+    }
   }
 
   function toggleSeleccion(id) {
@@ -292,9 +308,10 @@ export default function Inscriptos() {
       // Las rutas usan la carpeta de Drive donde están las fotos (puede ser de una edición anterior)
       const carpeta = carpetaDriveDe(j, torneos, clubes);
       const base = `${rutaBase}\\${carpeta.torneoNombre}\\${carpeta.clubNombre}`;
-      const rutaCarnet = rutaBase ? `${base}\\${generarNombreCarnet(j.apellido, j.nombre, j.categoria, j.dni)}` : "";
-      const rutaDniFrente = rutaBase ? `${base}\\${generarNombreDniFrente(j.apellido, j.nombre, j.dni)}` : "";
-      const rutaDniDorso = rutaBase ? `${base}\\${generarNombreDniDorso(j.apellido, j.nombre, j.dni)}` : "";
+      const archivos = nombresArchivosGuardados(j);
+      const rutaCarnet = rutaBase ? `${base}\\${archivos.carnet}` : "";
+      const rutaDniFrente = rutaBase ? `${base}\\${archivos.dniFrente}` : "";
+      const rutaDniDorso = rutaBase ? `${base}\\${archivos.dniDorso}` : "";
       return { ...j, clubNombre, torneoNombre, rutaCarnet, rutaDniFrente, rutaDniDorso };
     });
     const torneoNombre = torneos.find(t => t.id === torneoFiltro)?.nombre || "todos";

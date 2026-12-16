@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { db } from "../firebase";
-import { collection, getDocs, doc, getDoc, query, where, updateDoc } from "firebase/firestore";
-import { subirFotoADrive, generarNombreCarnet, generarNombreDniFrente, generarNombreDniDorso } from "../utils/drive";
+import { collection, getDocs, doc, getDoc, query, where, updateDoc, deleteField } from "firebase/firestore";
+import { subirFotosJugador, limpiarFotosViejas, eliminarArchivosDeDrive, idDeUrlDrive } from "../utils/drive";
 import { normalizarTexto, normalizarDNI } from "../utils/texto";
 import { useParams } from "react-router-dom";
 import ImageCropper from "../components/ImageCropper";
@@ -242,13 +242,14 @@ export default function ReinscripcionPublica() {
     if (!datos.apellido || !datos.nombre || !datos.dni || !datos.fechaNacimiento || !datos.categoria) { setError("Completá todos los campos"); return; }
     if (!fotoCarnet) { setError("Falta la foto carnet"); return; }
     setLoading(true); setError("");
+    let idsSubidos = [];
+    let guardado = false;
     try {
       const apellido = normalizarTexto(datos.apellido);
       const nombre = normalizarTexto(datos.nombre);
       const dni = normalizarDNI(datos.dni);
       const torneoNombre = torneoData?.nombre || "Torneo";
       const clubNombre = clubData?.nombre || "Club";
-      let urlCarnet = "", urlDniFrente = "", urlDniDorso = "";
 
       setProgreso("Verificando jugador...");
       const errores = await verificarReglas({ dni, torneo: torneoData, torneoId: jugadorData.torneoId, clubId: jugadorData.clubId, categorias, categoriaNombre: datos.categoria, excluirId: jugadorId });
@@ -258,14 +259,12 @@ export default function ReinscripcionPublica() {
         return;
       }
 
-      setProgreso("Subiendo foto carnet...");
-      if (fotoCarnet) { const r = await subirFotoADrive({ archivo:fotoCarnet, nombreArchivo:generarNombreCarnet(apellido, nombre, datos.categoria, dni), torneoNombre, clubNombre }); urlCarnet = r.url; }
-
-      setProgreso("Subiendo foto DNI frente...");
-      if (fotoFrente) { const r = await subirFotoADrive({ archivo:fotoFrente, nombreArchivo:generarNombreDniFrente(apellido, nombre, dni), torneoNombre, clubNombre }); urlDniFrente = r.url; }
-
-      setProgreso("Subiendo foto DNI dorso...");
-      if (fotoDorso) { const r = await subirFotoADrive({ archivo:fotoDorso, nombreArchivo:generarNombreDniDorso(apellido, nombre, dni), torneoNombre, clubNombre }); urlDniDorso = r.url; }
+      const { urls, nombresArchivos } = await subirFotosJugador({
+        fotos: { carnet: fotoCarnet, dniFrente: fotoFrente, dniDorso: fotoDorso },
+        apellido, nombre, dni, categoria: datos.categoria, torneoNombre, clubNombre,
+        onProgreso: setProgreso,
+      });
+      idsSubidos = Object.values(urls).map(idDeUrlDrive);
 
       setProgreso("Guardando...");
       await updateDoc(doc(db, "jugadores_carnet", jugadorId), {
@@ -276,13 +275,23 @@ export default function ReinscripcionPublica() {
         categoria: datos.categoria,
         estado: "pendiente",
         motivoRechazo: "",
-        fotoCarnetUrl: urlCarnet,
-        fotoDniFrente: urlDniFrente,
-        fotoDniDorso: urlDniDorso,
+        fotoCarnetUrl: urls.carnet,
+        fotoDniFrente: urls.dniFrente,
+        fotoDniDorso: urls.dniDorso,
+        nombresArchivos,
         actualizadoEn: new Date(),
+        // Las fotos nuevas quedan en la carpeta del torneo actual
+        carpetaDrive: deleteField(),
       });
+      guardado = true;
+      // Las fotos viejas que no se reemplazaron van a la papelera de Drive
+      await limpiarFotosViejas(jugadorData, [urls.carnet, urls.dniFrente, urls.dniDorso]);
       setExito(true);
-    } catch(e) { setError("Error al enviar: " + e.message); }
+    } catch(e) {
+      // Si las fotos se subieron pero no se guardó, se mandan a la papelera
+      if (!guardado) await eliminarArchivosDeDrive(idsSubidos);
+      setError("Error al enviar: " + e.message);
+    }
     setLoading(false);
   }
 

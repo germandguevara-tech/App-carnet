@@ -41,6 +41,90 @@ export async function renombrarArchivoEnDrive({ torneoNombre, clubNombre, nombre
   return response.json();
 }
 
+// ID de un archivo de Drive a partir de su link (…/d/ID/… o …?id=ID)
+export function idDeUrlDrive(url) {
+  if (!url) return "";
+  return url.match(/\/d\/([a-zA-Z0-9_-]+)/)?.[1] || url.match(/[?&]id=([a-zA-Z0-9_-]+)/)?.[1] || "";
+}
+
+// Manda a la papelera de Drive los archivos indicados (por ID). No interrumpe si falla.
+export async function eliminarArchivosDeDrive(ids) {
+  const lista = (ids || []).filter(Boolean);
+  if (lista.length === 0) return;
+  try {
+    await fetch(APPS_SCRIPT_URL, { method: "POST", body: JSON.stringify({ action: "eliminar", fileIds: lista }) });
+  } catch (err) {
+    console.error("No se pudieron eliminar archivos de Drive:", err);
+  }
+}
+
+// Renombra un archivo de Drive por su ID. Devuelve { ok, error }.
+export async function renombrarArchivoPorId(fileId, nombreNuevo) {
+  const response = await fetch(APPS_SCRIPT_URL, {
+    method: "POST",
+    body: JSON.stringify({ action: "renombrarPorId", fileId, nombreNuevo })
+  });
+  return response.json();
+}
+
+// Nombres de los 3 archivos de un jugador en el formato actual
+export function nombresArchivosJugador({ apellido, nombre, dni, categoria }) {
+  return {
+    carnet: generarNombreCarnet(apellido, nombre, categoria, dni),
+    dniFrente: generarNombreDniFrente(apellido, nombre, dni, categoria),
+    dniDorso: generarNombreDniDorso(apellido, nombre, dni, categoria),
+  };
+}
+
+// Nombres con los que están guardados los archivos de un jugador: los que se
+// guardaron al subirlos o, para jugadores anteriores a este cambio, el formato viejo.
+export function nombresArchivosGuardados(j) {
+  return {
+    carnet: j.nombresArchivos?.carnet || generarNombreCarnet(j.apellido, j.nombre, j.categoria, j.dni),
+    dniFrente: j.nombresArchivos?.dniFrente || generarNombreDniFrente(j.apellido, j.nombre, j.dni),
+    dniDorso: j.nombresArchivos?.dniDorso || generarNombreDniDorso(j.apellido, j.nombre, j.dni),
+  };
+}
+
+// Sube las 3 fotos de una inscripción. Si alguna falla, manda a la papelera
+// las que ya se habían subido y vuelve a lanzar el error.
+// Devuelve { urls: { carnet, dniFrente, dniDorso }, nombresArchivos }.
+export async function subirFotosJugador({ fotos, apellido, nombre, dni, categoria, torneoNombre, clubNombre, onProgreso }) {
+  const nombresArchivos = nombresArchivosJugador({ apellido, nombre, dni, categoria });
+  const pasos = [
+    ["carnet", "Subiendo foto carnet...", fotos.carnet],
+    ["dniFrente", "Subiendo foto DNI frente...", fotos.dniFrente],
+    ["dniDorso", "Subiendo foto DNI dorso...", fotos.dniDorso],
+  ];
+  const urls = { carnet: "", dniFrente: "", dniDorso: "" };
+  try {
+    for (const [clave, mensaje, archivo] of pasos) {
+      if (!archivo) continue;
+      onProgreso?.(mensaje);
+      const r = await subirFotoADrive({ archivo, nombreArchivo: nombresArchivos[clave], torneoNombre, clubNombre });
+      urls[clave] = r.url;
+    }
+  } catch (err) {
+    await eliminarArchivosDeDrive(Object.values(urls).map(idDeUrlDrive));
+    throw err;
+  }
+  return { urls, nombresArchivos };
+}
+
+// Al reinscribir un jugador con fotos nuevas, manda a la papelera de Drive
+// las fotos viejas que no fueron reemplazadas (por ejemplo, la foto carnet
+// con la categoría equivocada). No toca las fotos de jugadores transferidos
+// de otra edición, porque esas fotos también las usa la edición anterior.
+// Si falla, no interrumpe la inscripción.
+export async function limpiarFotosViejas(viejo, urlsNuevas) {
+  if (!viejo || viejo.carpetaDrive) return;
+  const nuevas = urlsNuevas.map(idDeUrlDrive);
+  const ids = [viejo.fotoCarnetUrl, viejo.fotoDniFrente, viejo.fotoDniDorso]
+    .map(idDeUrlDrive)
+    .filter(id => id && !nuevas.includes(id));
+  await eliminarArchivosDeDrive(ids);
+}
+
 // Carpeta de Drive donde están las fotos del jugador: { torneoNombre, clubNombre }.
 // Los jugadores transferidos de una edición anterior guardan su carpeta original
 // en j.carpetaDrive; el resto usa el torneo y el club actuales.
@@ -64,8 +148,11 @@ export function generarNombreCarnet(apellido, nombre, categoria, dni) {
   return `${nombreLimpio}.jpg`;
 }
 
-export function generarNombreDniFrente(apellido, nombre, dni) {
-  const nombreLimpio = `DNI-F-${apellido} ${nombre}-${dni}`
+// La categoría va en el nombre del DNI para que la misma persona inscripta en
+// dos categorías del mismo club (ej. TECNICO y DEL. GENERAL) no pise sus fotos.
+// Sin categoría se genera el formato anterior (archivos subidos antes del cambio).
+export function generarNombreDniFrente(apellido, nombre, dni, categoria = "") {
+  const nombreLimpio = `DNI-F-${categoria ? categoria + "-" : ""}${apellido} ${nombre}-${dni}`
     .toUpperCase()
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")
@@ -74,8 +161,8 @@ export function generarNombreDniFrente(apellido, nombre, dni) {
   return `${nombreLimpio}.jpg`;
 }
 
-export function generarNombreDniDorso(apellido, nombre, dni) {
-  const nombreLimpio = `DNI-D-${apellido} ${nombre}-${dni}`
+export function generarNombreDniDorso(apellido, nombre, dni, categoria = "") {
+  const nombreLimpio = `DNI-D-${categoria ? categoria + "-" : ""}${apellido} ${nombre}-${dni}`
     .toUpperCase()
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")

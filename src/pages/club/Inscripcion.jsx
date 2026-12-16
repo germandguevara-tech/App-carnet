@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { db } from "../../firebase";
-import { collection, addDoc, getDocs, query, where, updateDoc, doc } from "firebase/firestore";
-import { subirFotoADrive, generarNombreCarnet, generarNombreDniFrente, generarNombreDniDorso } from "../../utils/drive";
+import { collection, addDoc, getDocs, query, where, updateDoc, doc, deleteField } from "firebase/firestore";
+import { subirFotosJugador, limpiarFotosViejas, eliminarArchivosDeDrive, idDeUrlDrive } from "../../utils/drive";
 import { normalizarTexto, normalizarDNI } from "../../utils/texto";
 import ImageCropper from "../../components/ImageCropper";
 import { verificarReglas, categoriasConCupoCompleto } from "../../utils/inscripcion";
@@ -250,13 +250,14 @@ export default function Inscripcion({ clubData, userData, torneoActivo, onVolver
     }
     if (!fotoCarnet) { setError("Falta la foto carnet"); return; }
     setLoading(true); setError("");
+    let idsSubidos = [];
+    let guardado = false;
     try {
       const apellido = normalizarTexto(datos.apellido);
       const nombre = normalizarTexto(datos.nombre);
       const dni = normalizarDNI(datos.dni);
       const torneoNombre = clubData?.torneoNombre || "Torneo";
       const clubNombre = clubData?.nombre || "Club";
-      let urlCarnet = "", urlDniFrente = "", urlDniDorso = "";
 
       setProgreso("Verificando jugador...");
       const errores = await verificarReglas({ dni, torneo: torneoConfig, torneoId: clubData.torneoId, clubId: userData.clubId, categorias, categoriaNombre: datos.categoria });
@@ -266,29 +267,6 @@ export default function Inscripcion({ clubData, userData, torneoActivo, onVolver
         return;
       }
 
-      setProgreso("Subiendo foto carnet...");
-      if (fotoCarnet) {
-        const nombreArchivo = generarNombreCarnet(apellido, nombre, datos.categoria, dni);
-        const result = await subirFotoADrive({ archivo:fotoCarnet, nombreArchivo, torneoNombre, clubNombre });
-        urlCarnet = result.url;
-      }
-
-      setProgreso("Subiendo foto DNI frente...");
-      if (fotoFrente) {
-        const nombreArchivo = generarNombreDniFrente(apellido, nombre, dni);
-        const result = await subirFotoADrive({ archivo:fotoFrente, nombreArchivo, torneoNombre, clubNombre });
-        urlDniFrente = result.url;
-      }
-
-      setProgreso("Subiendo foto DNI dorso...");
-      if (fotoDorso) {
-        const nombreArchivo = generarNombreDniDorso(apellido, nombre, dni);
-        const result = await subirFotoADrive({ archivo:fotoDorso, nombreArchivo, torneoNombre, clubNombre });
-        urlDniDorso = result.url;
-      }
-
-      setProgreso("Guardando inscripción...");
-
       const snapExistente = await getDocs(query(
         collection(db, "jugadores_carnet"),
         where("dni", "==", dni),
@@ -296,7 +274,32 @@ export default function Inscripcion({ clubData, userData, torneoActivo, onVolver
         where("torneoId", "==", clubData.torneoId)
       ));
 
-      console.log("Documentos encontrados con ese DNI en este club:", snapExistente.size);
+      const catNueva = categorias.find(c => c.nombre === datos.categoria);
+      const tipoNuevo = catNueva?.tipo || "jugador";
+
+      // Bloquear solo si la nueva inscripción es jugador y ya existe un jugador activo
+      // (se revisa antes de subir las fotos, para no dejar archivos sueltos en Drive)
+      const conflicto = tipoNuevo === "jugador" && snapExistente.docs.some(d => {
+        const j = d.data();
+        if (["rechazado", "inactivo"].includes(j.estado)) return false;
+        const catExistente = categorias.find(c => c.nombre === j.categoria);
+        return (catExistente?.tipo || "jugador") === "jugador";
+      });
+
+      if (conflicto) {
+        setError(`Este jugador ya está inscripto en este club`);
+        setLoading(false);
+        return;
+      }
+
+      const { urls, nombresArchivos } = await subirFotosJugador({
+        fotos: { carnet: fotoCarnet, dniFrente: fotoFrente, dniDorso: fotoDorso },
+        apellido, nombre, dni, categoria: datos.categoria, torneoNombre, clubNombre,
+        onProgreso: setProgreso,
+      });
+      idsSubidos = Object.values(urls).map(idDeUrlDrive);
+
+      setProgreso("Guardando inscripción...");
 
       const datosJugador = {
         apellido,
@@ -308,47 +311,43 @@ export default function Inscripcion({ clubData, userData, torneoActivo, onVolver
         torneoId: clubData.torneoId,
         estado: "pendiente",
         motivoRechazo: "",
-        fotoCarnetUrl: urlCarnet,
-        fotoDniFrente: urlDniFrente,
-        fotoDniDorso: urlDniDorso,
+        fotoCarnetUrl: urls.carnet,
+        fotoDniFrente: urls.dniFrente,
+        fotoDniDorso: urls.dniDorso,
+        nombresArchivos,
         creadoEn: new Date(),
       };
 
-      const catNueva = categorias.find(c => c.nombre === datos.categoria);
-      const tipoNuevo = catNueva?.tipo || "jugador";
-
-      if (!snapExistente.empty) {
-        // Bloquear solo si la nueva inscripción es jugador y ya existe un jugador activo
-        const conflicto = tipoNuevo === "jugador" && snapExistente.docs.some(d => {
-          const j = d.data();
-          if (["rechazado", "inactivo"].includes(j.estado)) return false;
-          const catExistente = categorias.find(c => c.nombre === j.categoria);
-          return (catExistente?.tipo || "jugador") === "jugador";
-        });
-
-        if (conflicto) {
-          setError(`Este jugador ya está inscripto en este club`);
-          setLoading(false);
-          return;
-        }
-
-        // Reinscripción: actualizar si hay un doc de la misma categoría en estado terminal
+      // Reinscripción: se actualiza el registro existente en lugar de crear otro.
+      // Si viene del botón "Reinscribir" de un rechazado, se usa ese mismo registro
+      // aunque haya cambiado la categoría, el nombre o el DNI.
+      let viejo = null;
+      if (jugadorAReinscribir?.id && jugadorAReinscribir.estado === "rechazado" && jugadorAReinscribir.torneoId === clubData.torneoId) {
+        viejo = jugadorAReinscribir;
+      } else {
         const docReinscribir = snapExistente.docs.find(d => {
           const j = d.data();
           return j.categoria === datos.categoria && ["rechazado", "inactivo"].includes(j.estado);
         });
+        if (docReinscribir) viejo = { id: docReinscribir.id, ...docReinscribir.data() };
+      }
 
-        if (docReinscribir) {
-          await updateDoc(doc(db, "jugadores_carnet", docReinscribir.id), datosJugador);
-        } else {
-          await addDoc(collection(db, "jugadores_carnet"), datosJugador);
-        }
+      if (viejo) {
+        // Las fotos nuevas quedan en la carpeta del torneo actual
+        await updateDoc(doc(db, "jugadores_carnet", viejo.id), { ...datosJugador, carpetaDrive: deleteField() });
+        guardado = true;
+        await limpiarFotosViejas(viejo, [urls.carnet, urls.dniFrente, urls.dniDorso]);
       } else {
         await addDoc(collection(db, "jugadores_carnet"), datosJugador);
+        guardado = true;
       }
 
       setExito(true);
-    } catch(e) { setError("Error al inscribir: " + e.message); }
+    } catch(e) {
+      // Si las fotos se subieron pero la inscripción no se guardó, se mandan a la papelera
+      if (!guardado) await eliminarArchivosDeDrive(idsSubidos);
+      setError("Error al inscribir: " + e.message);
+    }
     setLoading(false);
   }
 
