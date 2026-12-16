@@ -91,19 +91,22 @@ export function nombresArchivosGuardados(j) {
 // Devuelve { urls: { carnet, dniFrente, dniDorso }, nombresArchivos }.
 export async function subirFotosJugador({ fotos, apellido, nombre, dni, categoria, torneoNombre, clubNombre, onProgreso }) {
   const nombresArchivos = nombresArchivosJugador({ apellido, nombre, dni, categoria });
-  const pasos = [
-    ["carnet", "Subiendo foto carnet...", fotos.carnet],
-    ["dniFrente", "Subiendo foto DNI frente...", fotos.dniFrente],
-    ["dniDorso", "Subiendo foto DNI dorso...", fotos.dniDorso],
-  ];
   const urls = { carnet: "", dniFrente: "", dniDorso: "" };
+  const subir = async clave => {
+    if (!fotos[clave]) return;
+    const r = await subirFotoADrive({ archivo: fotos[clave], nombreArchivo: nombresArchivos[clave], torneoNombre, clubNombre });
+    urls[clave] = r.url;
+  };
   try {
-    for (const [clave, mensaje, archivo] of pasos) {
-      if (!archivo) continue;
-      onProgreso?.(mensaje);
-      const r = await subirFotoADrive({ archivo, nombreArchivo: nombresArchivos[clave], torneoNombre, clubNombre });
-      urls[clave] = r.url;
-    }
+    // Primero la foto carnet sola: si es la primera inscripción del club en el
+    // torneo, el script crea las carpetas. Subir todo a la vez podría crearlas repetidas.
+    onProgreso?.("Subiendo foto carnet...");
+    await subir("carnet");
+    // Después las dos fotos del DNI al mismo tiempo
+    onProgreso?.("Subiendo fotos del DNI...");
+    const resultados = await Promise.allSettled([subir("dniFrente"), subir("dniDorso")]);
+    const fallo = resultados.find(r => r.status === "rejected");
+    if (fallo) throw fallo.reason;
   } catch (err) {
     await eliminarArchivosDeDrive(Object.values(urls).map(idDeUrlDrive));
     throw err;

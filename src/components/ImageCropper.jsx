@@ -224,7 +224,11 @@ export default function ImageCropper({ imageSrc, mode, onSave, onCancel }) {
     const { w: iw, h: ih } = imgSize.current;
     const { cx, cy, scale, rot } = T.current;
 
-    const escala = 3;
+    // Se exporta a 3 veces el tamaño en pantalla para que el DNI se lea bien al
+    // hacer zoom. En pantallas anchas (compu, tablet) se topea a 2000 px de ancho
+    // para no generar archivos enormes sin ganar nitidez.
+    const ANCHO_MAX = 2000;
+    const escala = Math.min(3, ANCHO_MAX / cw);
     const exportCanvas = document.createElement("canvas");
     exportCanvas.width  = cw * escala;
     exportCanvas.height = ch * escala;
@@ -236,7 +240,10 @@ export default function ImageCropper({ imageSrc, mode, onSave, onCancel }) {
     ctx.scale(scale, scale);
     ctx.drawImage(imgElRef.current, -iw / 2, -ih / 2, iw, ih);
 
-    onSave(exportCanvas.toDataURL("image/jpeg", 1.0));
+    // Calidad JPG: 90% en el DNI (texto chico) y 85% en la foto carnet.
+    // A simple vista no se distingue del 100% y el archivo pesa varias veces menos.
+    const calidad = mode === "carnet" ? 0.85 : 0.9;
+    onSave(exportCanvas.toDataURL("image/jpeg", calidad));
   }
 
   // ── render ─────────────────────────────────────────────────────────────────
