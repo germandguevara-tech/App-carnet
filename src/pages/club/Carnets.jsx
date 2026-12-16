@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { db } from "../../firebase";
-import { collection, getDocs, query, where } from "firebase/firestore";
+import { collection, getDocs, getDoc, doc, query, where } from "firebase/firestore";
 import { urlVisualizacion } from "../../utils/drive";
 import { QRCodeSVG } from "qrcode.react";
 
@@ -21,7 +21,13 @@ export default function Carnets({ userData, onVolver }) {
     if (!snapClub.empty) {
       const clubInfo = snapClub.docs[0].data();
       setClubData(clubInfo);
-      if (clubInfo.carnetsActivos === false) {
+      // Carnets: tienen que estar prendidos en el torneo y en el club
+      let carnetsTorneo = true;
+      if (clubInfo.torneoId) {
+        const torneoSnap = await getDoc(doc(db, "torneos_carnet", clubInfo.torneoId));
+        if (torneoSnap.exists()) carnetsTorneo = torneoSnap.data().carnetsActivos !== false;
+      }
+      if (clubInfo.carnetsActivos === false || !carnetsTorneo) {
         setJugadores([]);
         setCategorias([]);
         setLoading(false);

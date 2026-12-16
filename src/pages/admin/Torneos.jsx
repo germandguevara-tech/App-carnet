@@ -111,6 +111,16 @@ function FormTorneo({ valores, onChange, isMobile, categoriasDisponibles, onQuit
           onChange={setBool("noPermitirPases")}
           titulo="No permitir pases entre clubes"
           detalle="Un jugador dado de baja en un club no puede ficharse en otro. Las categorías tildadas en “Pases” son la excepción." />
+        <Opcion
+          checked={valores.permitirGaleria === true}
+          onChange={setBool("permitirGaleria")}
+          titulo="Permitir subir fotos desde la galería"
+          detalle="Vale para las 3 fotos (carnet y DNI), en todos los clubes y en los links públicos. Si no está tildado, solo con la cámara (salvo los clubes habilitados uno por uno)." />
+        <Opcion
+          checked={valores.carnetsActivos !== false}
+          onChange={setBool("carnetsActivos")}
+          titulo="Mostrar carnets digitales a los clubes"
+          detalle="Si no está tildado, ningún club ve sus carnets. Desde Clubes se puede bloquear a un club puntual." />
       </div>
 
       <label style={{ ...s.label, marginBottom:2 }}>Categorías del torneo</label>
@@ -196,6 +206,8 @@ function ModalNuevaEdicion({ origen, categorias, torneos, isMobile, onClose, onC
     fechaInicioInscripcion: "", fechaCierreInscripcion: "",
     permitirVariosClubes: origen.permitirVariosClubes === true,
     noPermitirPases: origen.noPermitirPases === true,
+    permitirGaleria: origen.permitirGaleria === true,
+    carnetsActivos: origen.carnetsActivos !== false,
     categorias: (origen.categorias || []).map(c =>
       typeof c === "string" ? { id:c, anioNacDesde:"", anioNacHasta:"", permitePases:false } : { permitePases:false, ...c }
     ),
@@ -346,7 +358,7 @@ function ModalNuevaEdicion({ origen, categorias, torneos, isMobile, onClose, onC
   );
 }
 
-const FORM_VACIO = { nombre:"", fechaInicioInscripcion:"", fechaCierreInscripcion:"", temporada:"", permitirVariosClubes:false, noPermitirPases:false, categorias:[] };
+const FORM_VACIO = { nombre:"", fechaInicioInscripcion:"", fechaCierreInscripcion:"", temporada:"", permitirVariosClubes:false, noPermitirPases:false, permitirGaleria:false, carnetsActivos:true, categorias:[] };
 
 export default function Torneos() {
   const [torneos, setTorneos] = useState([]);
@@ -418,6 +430,7 @@ export default function Torneos() {
       nombre:t.nombre, temporada:t.temporada||"",
       fechaInicioInscripcion:t.fechaInicioInscripcion, fechaCierreInscripcion:t.fechaCierreInscripcion,
       permitirVariosClubes:t.permitirVariosClubes === true, noPermitirPases:t.noPermitirPases === true,
+      permitirGaleria:t.permitirGaleria === true, carnetsActivos:t.carnetsActivos !== false,
       categorias:cats,
     });
     setEditando(t.id);
@@ -431,6 +444,8 @@ export default function Torneos() {
       fechaCierreInscripcion: formEdit.fechaCierreInscripcion,
       permitirVariosClubes: formEdit.permitirVariosClubes === true,
       noPermitirPases: formEdit.noPermitirPases === true,
+      permitirGaleria: formEdit.permitirGaleria === true,
+      carnetsActivos: formEdit.carnetsActivos !== false,
       categorias: formEdit.categorias || []
     });
     setEditando(null);

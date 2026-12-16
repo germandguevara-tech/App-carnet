@@ -18,7 +18,10 @@ export default function ClubDashboard() {
   const [stats, setStats] = useState({ total:0, pendientes:0, habilitados:0, rechazados:0 });
   const [clubData, setClubData] = useState(null);
   const [torneoActivo, setTorneoActivo] = useState(null);
+  const [carnetsTorneo, setCarnetsTorneo] = useState(true);
   const [toast, setToast] = useState("");
+  // Carnets: tienen que estar prendidos en el torneo y en el club
+  const verCarnets = carnetsTorneo && clubData?.carnetsActivos !== false;
 
   useEffect(() => { cargarDatos(); }, [userData]);
 
@@ -30,7 +33,10 @@ export default function ClubDashboard() {
       setClubData(club);
       if (club.torneoId) {
         const torneoSnap = await getDoc(doc(db, "torneos_carnet", club.torneoId));
-        if (torneoSnap.exists()) setTorneoActivo(torneoSnap.data().estado === "activo");
+        if (torneoSnap.exists()) {
+          setTorneoActivo(torneoSnap.data().estado === "activo");
+          setCarnetsTorneo(torneoSnap.data().carnetsActivos !== false);
+        }
       }
     }
     const torneoActualId = snapClub.empty ? null : snapClub.docs[0].data().torneoId;
@@ -116,7 +122,7 @@ export default function ClubDashboard() {
               style={{ width:"100%", background: puedeInscribir ? "#25D366" : "#8a9eaa", color:"white", border:"none", borderRadius:14, padding:"14px", fontSize:15, fontWeight:600, cursor:"pointer", marginBottom:"1rem", display:"flex", alignItems:"center", justifyContent:"center", gap:8 }}>
               📲 Compartir link de inscripción
             </button>
-            {clubData?.carnetsActivos !== false && (
+            {verCarnets && (
               <button onClick={() => setTab("carnets")} style={{ width:"100%", background:"#c9a84c", color:"white", border:"none", borderRadius:14, padding:"14px", fontSize:15, fontWeight:600, cursor:"pointer", display:"flex", alignItems:"center", justifyContent:"center", gap:8 }}>
                 🪪 Carnets digitales
               </button>
@@ -167,7 +173,7 @@ export default function ClubDashboard() {
             { id:"inicio", icon:"🏠", label:"Inicio" },
             ...((torneoActivo === true || clubData?.inscripcionEspecial === true) ? [{ id:"inscripcion", icon:"➕", label:"Inscribir" }] : []),
             { id:"jugadores", icon:"👥", label:"Jugadores" },
-            ...(clubData?.carnetsActivos !== false ? [{ id:"carnets", icon:"🪪", label:"Carnets" }] : []),
+            ...(verCarnets ? [{ id:"carnets", icon:"🪪", label:"Carnets" }] : []),
             { id:"verificar", icon:"🔍", label:"Verificar" },
           ].map(item => (
             <button key={item.id} onClick={() => { if(item.id === "inscripcion") setJugadorAReinscribir(null); setTab(item.id); }} style={{ flex:1, display:"flex", flexDirection:"column", alignItems:"center", gap:3, background:"none", border:"none", cursor:"pointer", padding:4 }}>

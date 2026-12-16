@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { auth, db } from "../firebase";
-import { onAuthStateChanged } from "firebase/auth";
+import { onAuthStateChanged, signOut } from "firebase/auth";
 import { collection, query, where, getDocs } from "firebase/firestore";
 
 const AuthContext = createContext();
@@ -22,6 +22,11 @@ export function AuthProvider({ children }) {
             ...data,
             rol: (data.Rol || data.rol || "").toLowerCase()
           };
+          // Usuario desactivado desde el panel: se cierra la sesión (el admin nunca se bloquea)
+          if (data.activo === false && normalizado.rol !== "admin") {
+            await signOut(auth);
+            return;
+          }
           console.log("AuthContext userData:", normalizado);
           setUserData(normalizado);
         }

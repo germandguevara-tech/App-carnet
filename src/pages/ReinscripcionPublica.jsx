@@ -117,6 +117,8 @@ export default function ReinscripcionPublica() {
   const [jugadorData, setJugadorData] = useState(null);
   const [clubData, setClubData] = useState(null);
   const [torneoData, setTorneoData] = useState(null);
+  // Galería: la habilita el torneo para todos o el club en forma individual. Vale para las 3 fotos.
+  const permitirGaleria = torneoData?.permitirGaleria === true || clubData?.permitirGaleria === true;
   const [categorias, setCategorias] = useState([]);
   const [categoriasLlenas, setCategoriasLlenas] = useState([]);
   const [datos, setDatos] = useState({ apellido:"", nombre:"", dni:"", fechaNacimiento:"", categoria:"" });
@@ -428,7 +430,7 @@ export default function ReinscripcionPublica() {
                           <div style={{ fontSize:12, color:"#8a9eaa", marginTop:4 }}>Tocar para subir</div>
                         </div>
                       )}
-                      <input type="file" accept="image/*" capture="environment" onChange={e => { if(e.target.files[0]) { abrirCropper(e.target.files[0], "frente"); e.target.value = ""; } }} style={{ display:"none" }} />
+                      <input type="file" accept="image/*" capture={permitirGaleria ? undefined : "environment"} onChange={e => { if(e.target.files[0]) { abrirCropper(e.target.files[0], "frente"); e.target.value = ""; } }} style={{ display:"none" }} />
                     </label>
                   </div>
                   <div>
@@ -442,7 +444,7 @@ export default function ReinscripcionPublica() {
                           <div style={{ fontSize:12, color:"#8a9eaa", marginTop:4 }}>Tocar para subir</div>
                         </div>
                       )}
-                      <input type="file" accept="image/*" capture="environment" onChange={e => { if(e.target.files[0]) { abrirCropper(e.target.files[0], "dorso"); e.target.value = ""; } }} style={{ display:"none" }} />
+                      <input type="file" accept="image/*" capture={permitirGaleria ? undefined : "environment"} onChange={e => { if(e.target.files[0]) { abrirCropper(e.target.files[0], "dorso"); e.target.value = ""; } }} style={{ display:"none" }} />
                     </label>
                   </div>
                 </div>
@@ -492,7 +494,7 @@ export default function ReinscripcionPublica() {
                         <div style={{ color:"rgba(255,255,255,0.6)", fontSize:11, position:"absolute", bottom:10 }}>Tocá para sacar foto</div>
                       </>
                     )}
-                    <input type="file" accept="image/*" capture="user" onChange={e => { if(e.target.files[0]) { abrirCropper(e.target.files[0], "carnet"); e.target.value = ""; } }} style={{ display:"none" }} />
+                    <input type="file" accept="image/*" capture={permitirGaleria ? undefined : "user"} onChange={e => { if(e.target.files[0]) { abrirCropper(e.target.files[0], "carnet"); e.target.value = ""; } }} style={{ display:"none" }} />
                   </label>
                 </div>
                 {error && <div style={{ color:"#c0392b", fontSize:13 }}>{error}</div>}

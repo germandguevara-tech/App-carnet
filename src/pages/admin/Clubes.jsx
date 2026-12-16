@@ -1,9 +1,9 @@
 import { useState, useEffect, useRef } from "react";
-import { db, auth, functions } from "../../firebase";
-import { collection, addDoc, getDocs, doc, updateDoc, orderBy, query, where } from "firebase/firestore";
-import { createUserWithEmailAndPassword } from "firebase/auth";
+import { db, authSecondary, functions } from "../../firebase";
+import { collection, addDoc, getDocs, doc, updateDoc, deleteDoc, orderBy, query, where, limit } from "firebase/firestore";
+import { createUserWithEmailAndPassword, signOut } from "firebase/auth";
 import { httpsCallable } from "firebase/functions";
-import { subirFotoADrive, urlVisualizacion } from "../../utils/drive";
+import { subirFotoADrive, urlVisualizacion, eliminarArchivosDeDrive, idDeUrlDrive } from "../../utils/drive";
 
 const s = {
   titulo: { fontSize:22, fontWeight:600, color:"#1e3a4a", margin:0 },
@@ -44,6 +44,13 @@ function generarEmail(usuario) {
     .replace(/[^a-z0-9]/g, "") + "@app-carnet.com";
 }
 
+// Crea la cuenta de acceso en una sesión secundaria, para que el administrador
+// no quede logueado como el usuario nuevo.
+async function crearCuenta(email, password) {
+  const cred = await createUserWithEmailAndPassword(authSecondary, email, password);
+  await signOut(authSecondary);
+  return cred;
+}
 function Switch({ value, onChange }) {
   return (
     <div onClick={onChange} style={{ width:44, height:24, borderRadius:12, background: value ? "#1a6e4a" : "#ced4da", cursor:"pointer", position:"relative", transition:"background 0.2s", flexShrink:0 }}>
@@ -52,7 +59,12 @@ function Switch({ value, onChange }) {
   );
 }
 
-function MenuAcciones({ club, mostrarInscripcionEspecial, abierto, onAbrir, onCerrar, onUsuarios, onWhatsapp, onToggle }) {
+// Etiqueta en lugar del interruptor cuando la opción la define el torneo
+function PorTorneo({ texto }) {
+  return <span title="Se cambia desde la pestaña Torneos" style={{ fontSize:11, color:"#8a9eaa", whiteSpace:"nowrap" }}>{texto}</span>;
+}
+
+function MenuAcciones({ club, torneo, mostrarInscripcionEspecial, abierto, onAbrir, onCerrar, onUsuarios, onWhatsapp, onToggle }) {
   const ref = useRef(null);
 
   useEffect(() => {
@@ -79,11 +91,15 @@ function MenuAcciones({ club, mostrarInscripcionEspecial, abierto, onAbrir, onCe
           </div>
           <div style={itemStyle} onClick={e => e.stopPropagation()}>
             <span>🖼️ Galería</span>
-            <Switch value={club.permitirGaleria} onChange={() => onToggle(club.id, "permitirGaleria", club.permitirGaleria)} />
+            {torneo?.permitirGaleria === true
+              ? <PorTorneo texto="✓ Por torneo" />
+              : <Switch value={club.permitirGaleria} onChange={() => onToggle(club.id, "permitirGaleria", club.permitirGaleria)} />}
           </div>
           <div style={itemStyle} onClick={e => e.stopPropagation()}>
             <span>🪪 Carnets</span>
-            <Switch value={club.carnetsActivos !== false} onChange={() => onToggle(club.id, "carnetsActivos", club.carnetsActivos !== false)} />
+            {torneo?.carnetsActivos === false
+              ? <PorTorneo texto="Apagados en torneo" />
+              : <Switch value={club.carnetsActivos !== false} onChange={() => onToggle(club.id, "carnetsActivos", club.carnetsActivos !== false)} />}
           </div>
           {mostrarInscripcionEspecial && (
             <div style={itemStyle} onClick={e => e.stopPropagation()}>
@@ -172,7 +188,7 @@ function ModalUsuarios({ club, onClose, torneos }) {
       const existe = await getDocs(query(collection(db, "Usuarios"), where("usuario", "==", form.usuario)));
       if (!existe.empty) { setError("El nombre de usuario ya está en uso. Elegí otro."); setLoading(false); return; }
       const email = generarEmail(form.usuario);
-      const cred = await createUserWithEmailAndPassword(auth, email, form.password);
+      const cred = await crearCuenta(email, form.password);
       await addDoc(collection(db, "Usuarios"), {
         usuario: form.usuario,
         email,
@@ -274,7 +290,36 @@ function ModalEditarClub({ club, onClose }) {
         updates.logoUrl = url;
       }
       await updateDoc(doc(db, "clubes_carnet", club.id), updates);
+      // El logo anterior va a la papelera de Drive (si es otro archivo)
+      const idViejo = idDeUrlDrive(club.logoUrl);
+      if (archivo && idViejo && idViejo !== idDeUrlDrive(updates.logoUrl)) {
+        await eliminarArchivosDeDrive([idViejo]);
+      }
       if (preview) URL.revokeObjectURL(preview);
+      onClose();
+    } catch(err) { setError("Error: " + err.message); }
+    setLoading(false);
+  }
+
+  // Solo se puede eliminar un club sin jugadores (por ejemplo, creado por error).
+  // Sus usuarios quedan desactivados: las cuentas de acceso no se pueden borrar desde la app.
+  async function eliminar() {
+    setLoading(true); setError("");
+    try {
+      const snapJ = await getDocs(query(collection(db, "jugadores_carnet"), where("clubId", "==", club.uid), limit(1)));
+      if (!snapJ.empty) {
+        setError("No se puede eliminar: el club tiene jugadores inscriptos (en este torneo o en uno anterior). Si no tiene que entrar más, desactivá sus usuarios.");
+        setLoading(false);
+        return;
+      }
+      if (!confirm(`¿Eliminar el club "${club.nombre}"?\n\nSus usuarios quedan desactivados y el logo va a la papelera de Drive. No se puede deshacer.`)) {
+        setLoading(false);
+        return;
+      }
+      const snapU = await getDocs(query(collection(db, "Usuarios"), where("clubId", "==", club.uid)));
+      await Promise.all(snapU.docs.map(d => updateDoc(d.ref, { activo: false })));
+      await deleteDoc(doc(db, "clubes_carnet", club.id));
+      await eliminarArchivosDeDrive([idDeUrlDrive(club.logoUrl)]);
       onClose();
     } catch(err) { setError("Error: " + err.message); }
     setLoading(false);
@@ -317,6 +362,9 @@ function ModalEditarClub({ club, onClose }) {
             {loading ? "Guardando..." : "Guardar"}
           </button>
           <button style={{ ...s.btn, background:"#8a9eaa" }} onClick={onClose}>Cancelar</button>
+          <button style={{ ...s.btn, background:"white", color:"#c0392b", border:"1.5px solid #c0392b", marginLeft:"auto" }} onClick={eliminar} disabled={loading}>
+            🗑️ Eliminar club
+          </button>
         </div>
       </div>
     </div>
@@ -356,6 +404,23 @@ export default function Clubes() {
     setLogoPreview(URL.createObjectURL(file));
   }
 
+  function cerrarForm() {
+    if (logoPreview) URL.revokeObjectURL(logoPreview);
+    setForm({ nombre:"", usuario:"", password:"", torneoId:"" });
+    setLogoFile(null);
+    setLogoPreview(null);
+    setError("");
+    setMostrarForm(false);
+  }
+
+  // Escape cierra la ventana de nuevo club
+  useEffect(() => {
+    if (!mostrarForm) return;
+    const handler = e => { if (e.key === "Escape" && !loading) cerrarForm(); };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [mostrarForm, loading, logoPreview]);
+
   async function crearClub() {
     if (!form.nombre || !form.usuario || !form.password || !form.torneoId) { setError("Completá todos los campos"); return; }
     setLoading(true); setError("");
@@ -368,7 +433,7 @@ export default function Clubes() {
         setError("Ya existe un club con ese nombre en este torneo."); setLoading(false); return;
       }
       const email = generarEmail(form.usuario);
-      const cred = await createUserWithEmailAndPassword(auth, email, form.password);
+      const cred = await crearCuenta(email, form.password);
       let logoUrl = "";
       if (logoFile) {
         const { url } = await subirFotoADrive({
@@ -416,12 +481,18 @@ export default function Clubes() {
     <div>
       <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:"1.5rem" }}>
         <div style={s.titulo}>🏟️ Clubes</div>
-        <button style={s.btn} onClick={() => setMostrarForm(!mostrarForm)}>+ Nuevo club</button>
+        <button style={s.btn} onClick={() => { setError(""); setMostrarForm(true); }}>+ Nuevo club</button>
       </div>
 
       {mostrarForm && (
-        <div style={s.card}>
-          <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr 1fr", gap:12, marginBottom:12 }}>
+        <div onMouseDown={e => { if (e.target === e.currentTarget && !loading) cerrarForm(); }}
+          style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.5)", display:"flex", alignItems: isMobile ? "flex-end" : "center", justifyContent:"center", zIndex:1000 }}>
+        <div style={{ background:"white", borderRadius: isMobile ? "16px 16px 0 0" : 16, padding: isMobile ? "1.5rem 1.25rem" : "2rem", width:"100%", maxWidth:520, maxHeight:"90vh", overflowY:"auto", boxSizing:"border-box" }}>
+          <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:"1.25rem" }}>
+            <div style={{ fontSize:16, fontWeight:600, color:"#1e3a4a" }}>🏟️ Nuevo club</div>
+            <button onClick={cerrarForm} disabled={loading} style={{ background:"none", border:"none", fontSize:22, cursor:"pointer", color:"#8a9eaa" }}>×</button>
+          </div>
+          <div style={{ display:"grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap:12, marginBottom:12 }}>
             <div>
               <label style={s.label}>Nombre del club</label>
               <input style={s.input} value={form.nombre} onChange={e => setForm({...form, nombre:e.target.value})} placeholder="Club Atlético Norte" />
@@ -456,8 +527,9 @@ export default function Clubes() {
           {error && <div style={{ color:"#c0392b", fontSize:12, marginBottom:8 }}>{error}</div>}
           <div style={{ display:"flex", gap:8 }}>
             <button style={s.btn} onClick={crearClub} disabled={loading}>{loading ? "Creando..." : "Crear club"}</button>
-            <button style={{ ...s.btn, background:"#8a9eaa" }} onClick={() => setMostrarForm(false)}>Cancelar</button>
+            <button style={{ ...s.btn, background:"#8a9eaa" }} onClick={cerrarForm} disabled={loading}>Cancelar</button>
           </div>
+        </div>
         </div>
       )}
 
@@ -500,6 +572,7 @@ export default function Clubes() {
               </div>
               <MenuAcciones
                 club={c}
+                torneo={torneos.find(t => t.id === c.torneoId)}
                 mostrarInscripcionEspecial={torneos.find(t => t.id === c.torneoId)?.estado !== "activo"}
                 abierto={menuAbierto === c.id}
                 onAbrir={() => setMenuAbierto(c.id)}
@@ -560,12 +633,16 @@ export default function Clubes() {
                   </td>
                   <td style={{ ...s.td, textAlign:"center" }}>
                     <div style={{ display:"flex", justifyContent:"center" }}>
-                      <Switch value={c.permitirGaleria} onChange={() => toggle(c.id, "permitirGaleria", c.permitirGaleria)} />
+                      {torneos.find(t => t.id === c.torneoId)?.permitirGaleria === true
+                        ? <PorTorneo texto="✓ Por torneo" />
+                        : <Switch value={c.permitirGaleria} onChange={() => toggle(c.id, "permitirGaleria", c.permitirGaleria)} />}
                     </div>
                   </td>
                   <td style={{ ...s.td, textAlign:"center" }}>
                     <div style={{ display:"flex", justifyContent:"center" }}>
-                      <Switch value={c.carnetsActivos !== false} onChange={() => toggle(c.id, "carnetsActivos", c.carnetsActivos !== false)} />
+                      {torneos.find(t => t.id === c.torneoId)?.carnetsActivos === false
+                        ? <PorTorneo texto="Apagados en torneo" />
+                        : <Switch value={c.carnetsActivos !== false} onChange={() => toggle(c.id, "carnetsActivos", c.carnetsActivos !== false)} />}
                     </div>
                   </td>
                   <td style={{ ...s.td, textAlign:"center" }}>

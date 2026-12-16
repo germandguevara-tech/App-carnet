@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { auth, db } from "../firebase";
-import { signInWithEmailAndPassword } from "firebase/auth";
+import { signInWithEmailAndPassword, signOut } from "firebase/auth";
 import { collection, query, where, getDocs } from "firebase/firestore";
 import { useNavigate } from "react-router-dom";
 
@@ -39,6 +39,13 @@ export default function Login() {
       if (!snapU.empty) {
         const data = snapU.docs[0].data();
         const rol = (data.Rol || data.rol || "").toLowerCase();
+        // Usuario desactivado desde el panel: no puede entrar (el admin nunca se bloquea)
+        if (data.activo === false && rol !== "admin") {
+          await signOut(auth);
+          setError("Usuario desactivado. Consultá con la organización del torneo.");
+          setLoading(false);
+          return;
+        }
         if (rol === "admin") navigate("/admin");
         else if (rol === "club") navigate("/club");
         else if (rol === "arbitro") navigate("/arbitro");

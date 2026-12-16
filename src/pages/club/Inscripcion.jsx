@@ -171,7 +171,8 @@ export default function Inscripcion({ clubData, userData, torneoActivo, onVolver
   const [cropperTarget, setCropperTarget] = useState(null); // "frente" | "dorso" | "carnet"
   const [mostrarInstrucciones, setMostrarInstrucciones] = useState(() => !localStorage.getItem("instrucciones_vistas"));
   const [noMostrarDenuevo, setNoMostrarDenuevo] = useState(false);
-  const permitirGaleria = clubData?.permitirGaleria || false;
+  // Galería: la habilita el torneo para todos o el club en forma individual. Vale para las 3 fotos.
+  const permitirGaleria = torneoConfig?.permitirGaleria === true || clubData?.permitirGaleria === true;
 
   function cerrarModalInstrucciones() {
     if (noMostrarDenuevo) localStorage.setItem("instrucciones_vistas", "1");
@@ -463,7 +464,7 @@ export default function Inscripcion({ clubData, userData, torneoActivo, onVolver
                         <div style={{ fontSize:12, color:"#8a9eaa", marginTop:4 }}>Tocar para subir</div>
                       </div>
                     )}
-                    <input type="file" accept="image/*" capture="environment" onChange={e => { if(e.target.files[0]) { abrirCropper(e.target.files[0], "frente"); e.target.value = ""; } }} style={{ display:"none" }} />
+                    <input type="file" accept="image/*" capture={permitirGaleria ? undefined : "environment"} onChange={e => { if(e.target.files[0]) { abrirCropper(e.target.files[0], "frente"); e.target.value = ""; } }} style={{ display:"none" }} />
                   </label>
                 </div>
                 <div>
@@ -477,7 +478,7 @@ export default function Inscripcion({ clubData, userData, torneoActivo, onVolver
                         <div style={{ fontSize:12, color:"#8a9eaa", marginTop:4 }}>Tocar para subir</div>
                       </div>
                     )}
-                    <input type="file" accept="image/*" capture="environment" onChange={e => { if(e.target.files[0]) { abrirCropper(e.target.files[0], "dorso"); e.target.value = ""; } }} style={{ display:"none" }} />
+                    <input type="file" accept="image/*" capture={permitirGaleria ? undefined : "environment"} onChange={e => { if(e.target.files[0]) { abrirCropper(e.target.files[0], "dorso"); e.target.value = ""; } }} style={{ display:"none" }} />
                   </label>
                 </div>
               </div>
