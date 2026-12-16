@@ -58,6 +58,20 @@ export async function eliminarArchivosDeDrive(ids) {
   }
 }
 
+// Renombra una carpeta de App-Carnet. Devuelve { ok, error, sinCarpeta }.
+// Sin torneoNombre: carpeta de torneo. Con torneoNombre: carpeta de club dentro de ese torneo.
+export async function renombrarCarpetaEnDrive({ torneoNombre = "", nombreActual, nombreNuevo }) {
+  try {
+    const response = await fetch(APPS_SCRIPT_URL, {
+      method: "POST",
+      body: JSON.stringify({ action: "renombrarCarpeta", torneoNombre, nombreActual, nombreNuevo })
+    });
+    return await response.json();
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+}
+
 // Renombra un archivo de Drive por su ID. Devuelve { ok, error }.
 export async function renombrarArchivoPorId(fileId, nombreNuevo) {
   const response = await fetch(APPS_SCRIPT_URL, {

@@ -3,7 +3,7 @@ import { db, authSecondary, functions } from "../../firebase";
 import { collection, addDoc, getDocs, doc, updateDoc, deleteDoc, orderBy, query, where, limit } from "firebase/firestore";
 import { createUserWithEmailAndPassword, signOut } from "firebase/auth";
 import { httpsCallable } from "firebase/functions";
-import { subirFotoADrive, urlVisualizacion, eliminarArchivosDeDrive, idDeUrlDrive } from "../../utils/drive";
+import { subirFotoADrive, urlVisualizacion, eliminarArchivosDeDrive, idDeUrlDrive, renombrarCarpetaEnDrive, renombrarArchivoPorId } from "../../utils/drive";
 
 const s = {
   titulo: { fontSize:22, fontWeight:600, color:"#1e3a4a", margin:0 },
@@ -260,7 +260,7 @@ function ModalUsuarios({ club, onClose, torneos }) {
   );
 }
 
-function ModalEditarClub({ club, onClose }) {
+function ModalEditarClub({ club, torneos, onClose }) {
   const [nombre, setNombre] = useState(club.nombre);
   const [archivo, setArchivo] = useState(null);
   const [preview, setPreview] = useState(null);
@@ -279,7 +279,49 @@ function ModalEditarClub({ club, onClose }) {
     if (!nombre.trim()) { setError("El nombre no puede estar vacío"); return; }
     setLoading(true);
     try {
-      const updates = { nombre: nombre.trim() };
+      const nombreNuevo = nombre.trim();
+      const nombreViejo = (club.nombre || "").trim();
+      const avisos = [];
+      if (nombreNuevo !== nombreViejo) {
+        const snapC = await getDocs(query(collection(db, "clubes_carnet"), where("torneoId", "==", club.torneoId)));
+        if (snapC.docs.some(d => d.id !== club.id && (d.data().nombre || "").trim().toLowerCase() === nombreNuevo.toLowerCase())) {
+          setError("Ya existe un club con ese nombre en este torneo.");
+          setLoading(false);
+          return;
+        }
+        // Se renombra la carpeta del club en cada torneo donde la tiene (el actual y los de sus jugadores)
+        const snapJ = await getDocs(query(collection(db, "jugadores_carnet"), where("clubId", "==", club.uid)));
+        const nombreTorneo = id => (torneos.find(t => t.id === id)?.nombre || "").trim();
+        const carpetasTorneo = new Set([nombreTorneo(club.torneoId)].filter(Boolean));
+        const conCarpetaGuardada = []; // jugadores transferidos: guardan la carpeta con el nombre del club
+        snapJ.docs.forEach(d => {
+          const j = d.data();
+          if (j.carpetaDrive?.torneoNombre) {
+            if ((j.carpetaDrive.clubNombre || "").trim() === nombreViejo) {
+              carpetasTorneo.add(j.carpetaDrive.torneoNombre.trim());
+              conCarpetaGuardada.push(d);
+            }
+          } else if (nombreTorneo(j.torneoId)) {
+            carpetasTorneo.add(nombreTorneo(j.torneoId));
+          }
+        });
+        const renombradas = new Set();
+        for (const tn of carpetasTorneo) {
+          const res = await renombrarCarpetaEnDrive({ torneoNombre: tn, nombreActual: nombreViejo, nombreNuevo });
+          if (res?.ok) renombradas.add(tn);
+          else avisos.push(`Carpeta en "${tn}": ${res?.error || "error desconocido"}`);
+        }
+        await Promise.all(conCarpetaGuardada
+          .filter(d => renombradas.has(d.data().carpetaDrive.torneoNombre.trim()))
+          .map(d => updateDoc(d.ref, { "carpetaDrive.clubNombre": nombreNuevo })));
+        // El logo también lleva el nombre del club
+        const idLogo = idDeUrlDrive(club.logoUrl);
+        if (!archivo && idLogo) {
+          const res = await renombrarArchivoPorId(idLogo, generarNombreLogo(nombreNuevo)).catch(err => ({ ok:false, error: err.message }));
+          if (!res?.ok) avisos.push(`Logo: ${res?.error || "error desconocido"}`);
+        }
+      }
+      const updates = { nombre: nombreNuevo };
       if (archivo) {
         const { url } = await subirFotoADrive({
           archivo,
@@ -296,6 +338,13 @@ function ModalEditarClub({ club, onClose }) {
         await eliminarArchivosDeDrive([idViejo]);
       }
       if (preview) URL.revokeObjectURL(preview);
+      if (avisos.length > 0) {
+        alert(
+          "⚠️ El club se guardó, pero no se pudo renombrar en Drive:\n\n" +
+          avisos.map(a => `• ${a}`).join("\n") +
+          `\n\nRevisá en Drive y renombrá a mano "${nombreViejo}" → "${nombreNuevo}".`
+        );
+      }
       onClose();
     } catch(err) { setError("Error: " + err.message); }
     setLoading(false);
@@ -433,16 +482,24 @@ export default function Clubes() {
         setError("Ya existe un club con ese nombre en este torneo."); setLoading(false); return;
       }
       const email = generarEmail(form.usuario);
-      const cred = await crearCuenta(email, form.password);
+      // Primero el logo: si falla, todavía no se creó la cuenta (y el usuario no queda tomado)
       let logoUrl = "";
       if (logoFile) {
         const { url } = await subirFotoADrive({
           archivo: logoFile,
-          nombreArchivo: generarNombreLogo(form.nombre),
+          nombreArchivo: generarNombreLogo(form.nombre.trim()),
           torneoNombre: "Logos",
           clubNombre: "",
         });
         logoUrl = url;
+      }
+      let cred;
+      try {
+        cred = await crearCuenta(email, form.password);
+      } catch (err) {
+        // Si no se pudo crear la cuenta, el logo recién subido va a la papelera
+        await eliminarArchivosDeDrive([idDeUrlDrive(logoUrl)]);
+        throw err;
       }
       await addDoc(collection(db, "Usuarios"), { usuario:form.usuario, email, Rol:"club", rol:"club", Nombre:form.nombre, uid:cred.user.uid, clubId:cred.user.uid, activo:true });
       await addDoc(collection(db, "clubes_carnet"), { nombre:form.nombre, usuario:form.usuario, email, torneoId:form.torneoId, uid:cred.user.uid, permitirGaleria:false, creadoEn:new Date(), logoUrl });
@@ -671,6 +728,7 @@ export default function Clubes() {
       {modalEditar && (
         <ModalEditarClub
           club={modalEditar}
+          torneos={torneos}
           onClose={() => { setModalEditar(null); cargarDatos(); }}
         />
       )}

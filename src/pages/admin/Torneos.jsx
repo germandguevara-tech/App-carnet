@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { db } from "../../firebase";
+import { renombrarCarpetaEnDrive } from "../../utils/drive";
 import { collection, addDoc, getDocs, doc, updateDoc, deleteDoc, orderBy, query, where, writeBatch, limit } from "firebase/firestore";
 
 const s = {
@@ -437,8 +438,26 @@ export default function Torneos() {
   }
 
   async function guardarEdicion(id) {
+    const nombreNuevo = (formEdit.nombre || "").trim();
+    const nombreViejo = (torneos.find(t => t.id === id)?.nombre || "").trim();
+    if (!nombreNuevo) { alert("El nombre no puede estar vacío."); return; }
+    const avisos = [];
+    if (nombreNuevo !== nombreViejo) {
+      if (torneos.some(t => t.id !== id && (t.nombre || "").trim().toLowerCase() === nombreNuevo.toLowerCase())) {
+        alert(`Ya existe un torneo llamado "${nombreNuevo}".`);
+        return;
+      }
+      // Se renombra la carpeta del torneo en Drive y los jugadores transferidos que la tienen guardada
+      const res = await renombrarCarpetaEnDrive({ nombreActual: nombreViejo, nombreNuevo });
+      if (res?.ok) {
+        const snapJ = await getDocs(query(collection(db, "jugadores_carnet"), where("carpetaDrive.torneoNombre", "==", nombreViejo)));
+        await Promise.all(snapJ.docs.map(d => updateDoc(d.ref, { "carpetaDrive.torneoNombre": nombreNuevo })));
+      } else {
+        avisos.push(res?.error || "error desconocido");
+      }
+    }
     await updateDoc(doc(db, "torneos_carnet", id), {
-      nombre: formEdit.nombre,
+      nombre: nombreNuevo,
       temporada: formEdit.temporada,
       fechaInicioInscripcion: formEdit.fechaInicioInscripcion,
       fechaCierreInscripcion: formEdit.fechaCierreInscripcion,
@@ -450,6 +469,9 @@ export default function Torneos() {
     });
     setEditando(null);
     await cargarDatos();
+    if (avisos.length > 0) {
+      alert(`⚠️ El torneo se guardó, pero no se pudo renombrar su carpeta en Drive:\n\n• ${avisos.join("\n• ")}\n\nRevisá en Drive y renombrá a mano la carpeta "${nombreViejo}" → "${nombreNuevo}".`);
+    }
   }
 
   async function eliminarTorneo(id) {

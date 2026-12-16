@@ -23,20 +23,23 @@ function doPost(e) {
     if (data.action === "eliminar") {
       return respuestaJSON(eliminarArchivos(data.fileIds));
     }
+    if (data.action === "renombrarCarpeta") {
+      return respuestaJSON(renombrarCarpeta(data.torneoNombre, data.nombreActual, data.nombreNuevo));
+    }
     if (data.action) {
       return respuestaJSON({ ok: false, error: "Acción desconocida: " + data.action });
     }
 
     const { torneoNombre, clubNombre, nombreArchivo, base64, mimeType } = data;
-    if (!torneoNombre || !clubNombre || !nombreArchivo || !base64) {
+    // clubNombre puede venir vacío: los logos se guardan directo en App-Carnet/Logos
+    if (!torneoNombre || !nombreArchivo || !base64) {
       return respuestaJSON({ ok: false, error: "Faltan datos para subir el archivo" });
     }
     const carpetaRaiz = obtenerOCrearCarpeta("App-Carnet", DriveApp.getRootFolder());
     const carpetaTorneo = obtenerOCrearCarpeta(torneoNombre, carpetaRaiz);
-    const carpetaClub = obtenerOCrearCarpeta(clubNombre, carpetaTorneo);
+    const carpetaClub = clubNombre ? obtenerOCrearCarpeta(clubNombre, carpetaTorneo) : carpetaTorneo;
 
-    const imagenRotada = rotarImagenSiNecesario(base64, mimeType);
-    const blob = Utilities.newBlob(Utilities.base64Decode(imagenRotada), mimeType, nombreArchivo);
+    const blob = Utilities.newBlob(Utilities.base64Decode(base64), mimeType, nombreArchivo);
 
     const archivosExistentes = carpetaClub.getFilesByName(nombreArchivo);
     if (archivosExistentes.hasNext()) {
@@ -148,51 +151,37 @@ function renombrarArchivo(torneoNombre, clubNombre, nombreActual, nombreNuevo) {
   }
 }
 
-function rotarImagenSiNecesario(base64, mimeType) {
+// Renombra una carpeta de App-Carnet (lo usa la app al cambiar el nombre de un club o de un torneo).
+// - Carpeta de torneo: sin torneoNombre → App-Carnet/{nombreActual}
+// - Carpeta de club:   con torneoNombre → App-Carnet/{torneoNombre}/{nombreActual}
+// Si la carpeta todavía no existe (no se subió ninguna foto) no hace nada.
+// Si ya hay otra carpeta con el nombre nuevo, no la pisa y devuelve error.
+function renombrarCarpeta(torneoNombre, nombreActual, nombreNuevo) {
   try {
-    const bytes = Utilities.base64Decode(base64);
-    const orientacion = obtenerOrientacionEXIF(bytes);
-    if (orientacion <= 1) return base64;
-
-    const blob = Utilities.newBlob(bytes, mimeType, "temp.jpg");
-    const img = ImgApp.getSize(blob);
-
-    return base64;
-  } catch(e) {
-    return base64;
-  }
-}
-
-function obtenerOrientacionEXIF(bytes) {
-  try {
-    for (let i = 0; i < bytes.length - 1; i++) {
-      if (bytes[i] === 0xFF && bytes[i+1] === 0xE1) {
-        const exifStart = i + 4;
-        const isLittleEndian = bytes[exifStart] === 0x49;
-        let offset = exifStart + 4;
-        if (isLittleEndian) {
-          offset = exifStart + bytes[exifStart+4] + bytes[exifStart+5]*256 + bytes[exifStart+6]*65536;
-        } else {
-          offset = exifStart + bytes[exifStart+4]*16777216 + bytes[exifStart+5]*65536 + bytes[exifStart+6]*256 + bytes[exifStart+7];
-        }
-        const numEntries = isLittleEndian ?
-          bytes[offset] + bytes[offset+1]*256 :
-          bytes[offset]*256 + bytes[offset+1];
-        for (let j = 0; j < numEntries; j++) {
-          const entryOffset = offset + 2 + j*12;
-          const tag = isLittleEndian ?
-            bytes[entryOffset] + bytes[entryOffset+1]*256 :
-            bytes[entryOffset]*256 + bytes[entryOffset+1];
-          if (tag === 0x0112) {
-            return isLittleEndian ?
-              bytes[entryOffset+8] + bytes[entryOffset+9]*256 :
-              bytes[entryOffset+8]*256 + bytes[entryOffset+9];
-          }
-        }
+    if (!nombreActual || !nombreNuevo) return { ok: false, error: "Faltan datos para renombrar la carpeta" };
+    const raices = DriveApp.getRootFolder().getFoldersByName("App-Carnet");
+    if (!raices.hasNext()) return { ok: true, sinCarpeta: true };
+    let padre = raices.next();
+    if (torneoNombre) {
+      const torneos = padre.getFoldersByName(torneoNombre);
+      if (!torneos.hasNext()) return { ok: true, sinCarpeta: true };
+      padre = torneos.next();
+    }
+    const actuales = padre.getFoldersByName(nombreActual);
+    if (!actuales.hasNext()) return { ok: true, sinCarpeta: true };
+    const carpeta = actuales.next();
+    const existentes = padre.getFoldersByName(nombreNuevo);
+    while (existentes.hasNext()) {
+      // Drive no distingue mayúsculas al buscar: si es la misma carpeta, se puede renombrar
+      if (existentes.next().getId() !== carpeta.getId()) {
+        return { ok: false, error: "Ya existe una carpeta llamada \"" + nombreNuevo + "\"" };
       }
     }
-  } catch(e) {}
-  return 1;
+    carpeta.setName(nombreNuevo);
+    return { ok: true };
+  } catch(err) {
+    return { ok: false, error: err.message };
+  }
 }
 
 function leerCodigoDNI(base64, mimeType) {
