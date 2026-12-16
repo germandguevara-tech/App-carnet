@@ -223,7 +223,7 @@ export default function InscripcionPublica() {
   }
 
   async function confirmarInscripcion() {
-    if (!datos.apellido || !datos.nombre || !datos.dni || !datos.categoria) { setError("Completá todos los campos"); return; }
+    if (!datos.apellido || !datos.nombre || !datos.dni || !datos.fechaNacimiento || !datos.categoria) { setError("Completá todos los campos"); return; }
     if (!fotoCarnet) { setError("Falta la foto carnet"); return; }
     setLoading(true); setError("");
     try {
@@ -252,7 +252,7 @@ export default function InscripcionPublica() {
       if (fotoDorso) { const r = await subirFotoADrive({ archivo:fotoDorso, nombreArchivo:generarNombreDniDorso(apellido, nombre, dni), torneoNombre, clubNombre }); urlDniDorso = r.url; }
 
       setProgreso("Guardando inscripción...");
-      const snapExistente = await getDocs(query(collection(db, "jugadores_carnet"), where("dni", "==", dni), where("clubId", "==", clubId)));
+      const snapExistente = await getDocs(query(collection(db, "jugadores_carnet"), where("dni", "==", dni), where("clubId", "==", clubId), where("torneoId", "==", torneoId)));
       const datosJugador = { apellido, nombre, dni, fechaNacimiento:datos.fechaNacimiento, categoria:datos.categoria, clubId, torneoId, estado:"pendiente", motivoRechazo:"", fotoCarnetUrl:urlCarnet, fotoDniFrente:urlDniFrente, fotoDniDorso:urlDniDorso, creadoEn:new Date() };
 
       const catNueva = categorias.find(c => c.nombre === datos.categoria);
@@ -449,7 +449,7 @@ export default function InscripcionPublica() {
                   </select>
                 </div>
                 {error && <div style={{ color:"#c0392b", fontSize:13 }}>{error}</div>}
-                <button style={estilos.btn} onClick={() => { if(!datos.apellido||!datos.nombre||!datos.dni||!datos.categoria){setError("Completá todos los campos");return;} setError(""); setPaso(3); }}>Siguiente →</button>
+                <button style={estilos.btn} onClick={() => { if(!datos.apellido||!datos.nombre||!datos.dni||!datos.fechaNacimiento||!datos.categoria){setError("Completá todos los campos");return;} setError(""); setPaso(3); }}>Siguiente →</button>
                 <button style={estilos.btnGris} onClick={() => setPaso(1)}>← Volver</button>
               </div>
             )}

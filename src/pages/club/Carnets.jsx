@@ -35,7 +35,9 @@ export default function Carnets({ userData, onVolver }) {
       where("clubId", "==", userData.clubId),
       where("estado", "==", "habilitado")
     ));
-    const lista = snap.docs.map(d => ({ id:d.id, ...d.data() }));
+    const torneoActualId = snapClub.empty ? null : snapClub.docs[0].data().torneoId;
+    // Solo los carnets del torneo actual del club (no los de ediciones anteriores)
+    const lista = snap.docs.map(d => ({ id:d.id, ...d.data() })).filter(j => !torneoActualId || j.torneoId === torneoActualId);
     setJugadores(lista);
     const cats = [...new Set(lista.map(j => j.categoria).filter(Boolean))].sort();
     setCategorias(cats);

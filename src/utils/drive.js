@@ -41,6 +41,19 @@ export async function renombrarArchivoEnDrive({ torneoNombre, clubNombre, nombre
   return response.json();
 }
 
+// Carpeta de Drive donde están las fotos del jugador: { torneoNombre, clubNombre }.
+// Los jugadores transferidos de una edición anterior guardan su carpeta original
+// en j.carpetaDrive; el resto usa el torneo y el club actuales.
+export function carpetaDriveDe(j, torneos, clubes) {
+  if (j.carpetaDrive?.torneoNombre && j.carpetaDrive?.clubNombre) {
+    return { torneoNombre: j.carpetaDrive.torneoNombre.trim(), clubNombre: j.carpetaDrive.clubNombre.trim() };
+  }
+  return {
+    torneoNombre: (torneos.find(t => t.id === j.torneoId)?.nombre || "").trim(),
+    clubNombre: (clubes.find(c => c.uid === j.clubId)?.nombre || "").trim(),
+  };
+}
+
 export function generarNombreCarnet(apellido, nombre, categoria, dni) {
   const nombreLimpio = `${categoria}-${apellido} ${nombre}-${dni}`
     .toUpperCase()

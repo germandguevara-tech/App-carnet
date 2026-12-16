@@ -245,7 +245,7 @@ export default function Inscripcion({ clubData, userData, torneoActivo, onVolver
   }
 
   async function confirmarInscripcion() {
-    if (!datos.apellido || !datos.nombre || !datos.dni || !datos.categoria) {
+    if (!datos.apellido || !datos.nombre || !datos.dni || !datos.fechaNacimiento || !datos.categoria) {
       setError("Completá todos los campos"); return;
     }
     if (!fotoCarnet) { setError("Falta la foto carnet"); return; }
@@ -292,7 +292,8 @@ export default function Inscripcion({ clubData, userData, torneoActivo, onVolver
       const snapExistente = await getDocs(query(
         collection(db, "jugadores_carnet"),
         where("dni", "==", dni),
-        where("clubId", "==", userData.clubId)
+        where("clubId", "==", userData.clubId),
+        where("torneoId", "==", clubData.torneoId)
       ));
 
       console.log("Documentos encontrados con ese DNI en este club:", snapExistente.size);
@@ -518,7 +519,7 @@ export default function Inscripcion({ clubData, userData, torneoActivo, onVolver
                 </select>
               </div>
               {error && <div style={{ color:"#c0392b", fontSize:13 }}>{error}</div>}
-              <button style={estilos.btn} onClick={() => { if(!datos.apellido||!datos.nombre||!datos.dni||!datos.categoria){setError("Completá todos los campos");return;} setError(""); setPaso(3); }}>Siguiente →</button>
+              <button style={estilos.btn} onClick={() => { if(!datos.apellido||!datos.nombre||!datos.dni||!datos.fechaNacimiento||!datos.categoria){setError("Completá todos los campos");return;} setError(""); setPaso(3); }}>Siguiente →</button>
               <button style={estilos.btnGris} onClick={() => setPaso(1)}>← Volver</button>
             </div>
           )}

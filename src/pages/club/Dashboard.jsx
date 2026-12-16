@@ -33,8 +33,10 @@ export default function ClubDashboard() {
         if (torneoSnap.exists()) setTorneoActivo(torneoSnap.data().estado === "activo");
       }
     }
+    const torneoActualId = snapClub.empty ? null : snapClub.docs[0].data().torneoId;
     const snap = await getDocs(query(collection(db, "jugadores_carnet"), where("clubId", "==", userData.clubId)));
-    const jugadores = snap.docs.map(d => d.data());
+    // Solo los jugadores del torneo actual del club (no los de ediciones anteriores)
+    const jugadores = snap.docs.map(d => d.data()).filter(j => !torneoActualId || j.torneoId === torneoActualId);
     setStats({
       total: jugadores.length,
       pendientes: jugadores.filter(j => j.estado === "pendiente").length,

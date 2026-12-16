@@ -54,7 +54,10 @@ export default function MisJugadores({ userData, clubData, onVolver, onReinscrib
     setLoading(true);
     setInscripcionActiva(activa);
     const snap = await getDocs(query(collection(db, "jugadores_carnet"), where("clubId", "==", userData.clubId)));
-    setJugadores(snap.docs.map(d => ({ id:d.id, ...d.data() })));
+    let lista = snap.docs.map(d => ({ id:d.id, ...d.data() }));
+    // Solo los jugadores del torneo actual del club (no los de ediciones anteriores)
+    if (clubData?.torneoId) lista = lista.filter(j => j.torneoId === clubData.torneoId);
+    setJugadores(lista);
     setLoading(false);
   }
 

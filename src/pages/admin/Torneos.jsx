@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { db } from "../../firebase";
-import { collection, addDoc, getDocs, doc, updateDoc, deleteDoc, orderBy, query, where } from "firebase/firestore";
+import { collection, addDoc, getDocs, doc, updateDoc, deleteDoc, orderBy, query, where, writeBatch, limit } from "firebase/firestore";
 
 const s = {
   titulo: { fontSize:22, fontWeight:600, color:"#1e3a4a", margin:0 },
@@ -177,6 +177,175 @@ function FormTorneo({ valores, onChange, isMobile, categoriasDisponibles, onQuit
   );
 }
 
+// Sugiere nombre y temporada de la edición siguiente: "LIFFHUR 2026" → "LIFFHUR 2027"
+function sugerirSiguiente(origen) {
+  const nombre = (origen.nombre || "").trim();
+  const anioNombre = nombre.match(/(19|20)\d{2}/)?.[0];
+  const base = parseInt(origen.temporada) || parseInt(anioNombre) || new Date().getFullYear();
+  const temporada = String(base + 1);
+  const nuevoNombre = anioNombre ? nombre.replace(anioNombre, String(parseInt(anioNombre) + 1)) : `${nombre} ${temporada}`;
+  return { nombre: nuevoNombre, temporada };
+}
+
+// Ventana "Nueva edición": crea el torneo del año siguiente copiando la configuración,
+// pasa los clubes (y visualizadores), transfiere jugadores de las categorías elegidas
+// y archiva la edición anterior.
+function ModalNuevaEdicion({ origen, categorias, torneos, isMobile, onClose, onCreado }) {
+  const [form, setForm] = useState(() => ({
+    ...sugerirSiguiente(origen),
+    fechaInicioInscripcion: "", fechaCierreInscripcion: "",
+    permitirVariosClubes: origen.permitirVariosClubes === true,
+    noPermitirPases: origen.noPermitirPases === true,
+    categorias: (origen.categorias || []).map(c =>
+      typeof c === "string" ? { id:c, anioNacDesde:"", anioNacHasta:"", permitePases:false } : { permitePases:false, ...c }
+    ),
+  }));
+  const [datos, setDatos] = useState(null); // { clubes, jugadores, visualizadores }
+  const [transferir, setTransferir] = useState([]); // ids de categorías a transferir
+  const [pasarViz, setPasarViz] = useState(true);
+  const [error, setError] = useState("");
+  const [guardando, setGuardando] = useState(false);
+
+  useEffect(() => {
+    (async () => {
+      const [snapC, snapJ, snapV] = await Promise.all([
+        getDocs(query(collection(db, "clubes_carnet"), where("torneoId", "==", origen.id))),
+        getDocs(query(collection(db, "jugadores_carnet"), where("torneoId", "==", origen.id))),
+        getDocs(query(collection(db, "Usuarios"), where("rol", "==", "visualizador"), where("torneoId", "==", origen.id))),
+      ]);
+      setDatos({
+        clubes: snapC.docs.map(d => ({ id:d.id, ...d.data() })),
+        jugadores: snapJ.docs.map(d => ({ id:d.id, ...d.data() })),
+        visualizadores: snapV.docs.map(d => ({ id:d.id, ...d.data() })),
+      });
+    })().catch(e => setError("No se pudieron cargar los datos: " + e.message));
+  }, [origen.id]);
+
+  const nombreCat = id => categorias.find(c => c.id === id)?.nombre || id;
+  const clubesPorUid = Object.fromEntries((datos?.clubes || []).map(c => [c.uid, c]));
+  // Solo se transfieren jugadores habilitados de clubes que pasan a la nueva edición
+  const habilitados = (datos?.jugadores || []).filter(j => j.estado === "habilitado" && clubesPorUid[j.clubId]);
+  const contar = id => habilitados.filter(j => j.categoria === nombreCat(id)).length;
+  const catsConJugadores = form.categorias.filter(c => contar(c.id) > 0);
+  const aTransferir = habilitados.filter(j => transferir.some(id => nombreCat(id) === j.categoria) && form.categorias.some(c => c.id && nombreCat(c.id) === j.categoria));
+  const nombreRepetido = torneos.some(t => (t.nombre || "").trim().toLowerCase() === form.nombre.trim().toLowerCase());
+
+  function toggleCat(id) {
+    setTransferir(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
+  }
+
+  async function guardar() {
+    if (!form.nombre.trim() || !form.fechaInicioInscripcion || !form.fechaCierreInscripcion) {
+      setError("Completá el nombre y las fechas de inscripción."); return;
+    }
+    if (nombreRepetido) {
+      setError("Ya existe un torneo con ese nombre. Usá otro (por ejemplo con el año) para que las fotos no se mezclen en Drive."); return;
+    }
+    const viz = pasarViz ? datos.visualizadores : [];
+    const resumen = [
+      `Se va a crear "${form.nombre.trim()}".`,
+      `Se pasan ${datos.clubes.length} club${datos.clubes.length === 1 ? "" : "es"} a la nueva edición.`,
+      viz.length ? `Se pasan ${viz.length} visualizador${viz.length === 1 ? "" : "es"}.` : null,
+      aTransferir.length ? `Se transfieren ${aTransferir.length} jugador${aTransferir.length === 1 ? "" : "es"} habilitado${aTransferir.length === 1 ? "" : "s"} de ${transferir.length} categoría${transferir.length === 1 ? "" : "s"}.` : "No se transfieren jugadores.",
+      `"${origen.nombre}" queda archivado.`,
+    ].filter(Boolean).join("\n");
+    if (!confirm(`${resumen}\n\n¿Continuar?`)) return;
+
+    setGuardando(true); setError("");
+    try {
+      const nuevoRef = await addDoc(collection(db, "torneos_carnet"), {
+        ...form, nombre: form.nombre.trim(), estado:"activo", creadoEn:new Date(), edicionAnteriorId: origen.id,
+      });
+      const ops = [];
+      datos.clubes.forEach(c => ops.push(b => b.update(doc(db, "clubes_carnet", c.id), { torneoId: nuevoRef.id })));
+      viz.forEach(v => ops.push(b => b.update(doc(db, "Usuarios", v.id), { torneoId: nuevoRef.id })));
+      aTransferir.forEach(j => {
+        const { id, ...data } = j;
+        ops.push(b => b.set(doc(collection(db, "jugadores_carnet")), {
+          ...data,
+          torneoId: nuevoRef.id,
+          estado: "habilitado",
+          motivoRechazo: "",
+          creadoEn: new Date(),
+          transferidoDe: id,
+          // Las fotos siguen en la carpeta de Drive de la edición anterior
+          carpetaDrive: data.carpetaDrive || { torneoNombre: (origen.nombre || "").trim(), clubNombre: (clubesPorUid[j.clubId]?.nombre || "").trim() },
+        }));
+      });
+      ops.push(b => b.update(doc(db, "torneos_carnet", origen.id), { estado:"archivado" }));
+      // Firestore acepta hasta 500 operaciones por lote
+      for (let i = 0; i < ops.length; i += 400) {
+        const batch = writeBatch(db);
+        ops.slice(i, i + 400).forEach(op => op(batch));
+        await batch.commit();
+      }
+      onCreado();
+    } catch (e) {
+      setError("Error al crear la nueva edición: " + e.message);
+      setGuardando(false);
+    }
+  }
+
+  const btnModal = { ...s.btn, flex:1, padding:"12px 18px", fontSize:14 };
+
+  return (
+    <Modal titulo={`Nueva edición de ${origen.nombre}`} onClose={guardando ? () => {} : onClose} isMobile={isMobile}>
+      <FormTorneo
+        valores={form} onChange={setForm} isMobile={isMobile} categoriasDisponibles={categorias}
+        onQuitarCategoria={id => { setForm(prev => ({ ...prev, categorias: prev.categorias.filter(c => c.id !== id) })); setTransferir(prev => prev.filter(x => x !== id)); }}
+      />
+      {nombreRepetido && (
+        <div style={{ fontSize:12, color:"#c0392b", marginTop:-8, marginBottom:16 }}>⚠️ Ya existe un torneo con este nombre.</div>
+      )}
+
+      <label style={{ ...s.label, marginBottom:2 }}>Transferir jugadores de {origen.nombre}</label>
+      <div style={{ fontSize:12, color:"#8a9eaa", marginBottom:8 }}>
+        Tildá las categorías cuyos jugadores habilitados pasan a la nueva edición (mismo club, habilitados). El resto se inscribe de nuevo con el formulario.
+      </div>
+      {!datos ? (
+        <div style={{ fontSize:12, color:"#8a9eaa", marginBottom:20 }}>Cargando jugadores...</div>
+      ) : catsConJugadores.length === 0 ? (
+        <div style={{ fontSize:12, color:"#8a9eaa", marginBottom:20 }}>No hay jugadores habilitados en las categorías de la nueva edición.</div>
+      ) : (
+        <div style={{ border:"1px solid #ede5d5", borderRadius:8, padding:"6px 12px", marginBottom:12 }}>
+          <div style={{ display:"flex", justifyContent:"flex-end", gap:12, padding:"4px 0" }}>
+            <button onClick={() => setTransferir(catsConJugadores.map(c => c.id))} style={{ background:"none", border:"none", color:"#1e3a4a", fontSize:12, fontWeight:600, cursor:"pointer", padding:0 }}>Tildar todas</button>
+            <button onClick={() => setTransferir([])} style={{ background:"none", border:"none", color:"#8a9eaa", fontSize:12, fontWeight:600, cursor:"pointer", padding:0 }}>Ninguna</button>
+          </div>
+          <div style={{ display:"grid", gridTemplateColumns: isMobile ? "1fr 1fr" : "1fr 1fr 1fr", gap:"4px 12px" }}>
+            {catsConJugadores.map(c => (
+              <label key={c.id} style={{ display:"flex", alignItems:"center", gap:8, fontSize:13, color:"#1e3a4a", padding:"5px 0", cursor:"pointer" }}>
+                <input type="checkbox" style={{ width:16, height:16, cursor:"pointer" }} checked={transferir.includes(c.id)} onChange={() => toggleCat(c.id)} />
+                <span><strong>{nombreCat(c.id)}</strong> <span style={{ color:"#8a9eaa" }}>({contar(c.id)})</span></span>
+              </label>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {datos && (
+        <div style={{ display:"flex", flexDirection:"column", gap:8, marginBottom:20 }}>
+          <div style={{ fontSize:12, color:"#4a6070", background:"#f5f0e8", borderRadius:8, padding:"10px 12px" }}>
+            🏟️ Pasan a la nueva edición <strong>{datos.clubes.length} club{datos.clubes.length === 1 ? "" : "es"}</strong>, con el mismo usuario y contraseña. <strong>{origen.nombre}</strong> queda archivado con todos sus jugadores.
+          </div>
+          {datos.visualizadores.length > 0 && (
+            <Opcion checked={pasarViz} onChange={setPasarViz}
+              titulo={`Pasar también los visualizadores (${datos.visualizadores.length})`}
+              detalle="Si no se tilda, siguen viendo la edición anterior." />
+          )}
+        </div>
+      )}
+
+      {error && <div style={{ fontSize:13, color:"#c0392b", background:"#fdecea", borderRadius:8, padding:"10px 12px", marginBottom:12 }}>{error}</div>}
+
+      <div style={{ display:"flex", gap:10 }}>
+        <button style={{ ...btnModal, opacity: !datos || guardando ? 0.6 : 1 }} onClick={guardar} disabled={!datos || guardando}>{guardando ? "Creando..." : "Crear nueva edición"}</button>
+        <button style={{ ...btnModal, background:"#8a9eaa" }} onClick={onClose} disabled={guardando}>Cancelar</button>
+      </div>
+    </Modal>
+  );
+}
+
 const FORM_VACIO = { nombre:"", fechaInicioInscripcion:"", fechaCierreInscripcion:"", temporada:"", permitirVariosClubes:false, noPermitirPases:false, categorias:[] };
 
 export default function Torneos() {
@@ -188,6 +357,8 @@ export default function Torneos() {
   const [editando, setEditando] = useState(null);
   const [formEdit, setFormEdit] = useState({});
   const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
+  const [verArchivados, setVerArchivados] = useState(false);
+  const [nuevaEdicionDe, setNuevaEdicionDe] = useState(null);
 
   useEffect(() => { cargarDatos(); }, []);
 
@@ -234,6 +405,11 @@ export default function Torneos() {
     await cargarDatos();
   }
 
+  async function archivar(t) {
+    if (!confirm(`¿Archivar "${t.nombre}"?\n\nDeja de aparecer en la lista de torneos. Lo podés ver y desarchivar desde "Ver archivados".`)) return;
+    await cambiarEstado(t.id, "archivado");
+  }
+
   function iniciarEdicion(t) {
     const cats = (t.categorias || []).map(c =>
       typeof c === "string" ? { id:c, anioNacDesde:"", anioNacHasta:"", permitePases:false } : { permitePases:false, ...c }
@@ -267,18 +443,58 @@ export default function Torneos() {
       alert("No podés eliminar este torneo porque tiene clubes asociados.");
       return;
     }
+    const snapJ = await getDocs(query(collection(db, "jugadores_carnet"), where("torneoId", "==", id), limit(1)));
+    if (!snapJ.empty) {
+      alert("No podés eliminar este torneo porque tiene jugadores inscriptos. Si ya terminó, archivalo.");
+      return;
+    }
     if (!confirm("¿Eliminar este torneo?")) return;
     await deleteDoc(doc(db, "torneos_carnet", id));
     await cargarDatos();
   }
 
   const btnModal = { ...s.btn, flex:1, padding:"12px 18px", fontSize:14 };
+  const cantArchivados = torneos.filter(t => t.estado === "archivado").length;
+  const torneosVisibles = torneos.filter(t => verArchivados ? t.estado === "archivado" : t.estado !== "archivado");
+  const btnLink = { background:"none", border:"none", color:"#4a6070", fontSize:13, fontWeight:600, cursor:"pointer", padding:"6px 4px" };
+
+  // Botones de acción de cada torneo (compartidos entre tabla y tarjetas)
+  function Acciones({ t, grande }) {
+    const pad = grande ? { padding:"8px 14px", fontSize:12 } : {};
+    if (t.estado === "archivado") {
+      return (
+        <>
+          <button style={{ ...s.btnSm("#1e3a4a"), ...pad }} onClick={() => cambiarEstado(t.id, "cerrado")}>Desarchivar</button>
+          <button style={{ background:"none", border:"1.5px solid #c0392b", borderRadius:6, padding: grande ? "8px 12px" : "4px 8px", cursor:"pointer", fontSize:14, color:"#c0392b" }} onClick={() => eliminarTorneo(t.id)}>✕</button>
+        </>
+      );
+    }
+    return (
+      <>
+        {grande
+          ? <button style={{ ...s.btn, fontSize:13, padding:"8px 16px" }} onClick={() => iniciarEdicion(t)}>✏️ Editar</button>
+          : <button style={{ background:"none", border:"1.5px solid #c9a84c", borderRadius:6, padding:"4px 8px", cursor:"pointer", fontSize:14, color:"#c9a84c" }} onClick={() => iniciarEdicion(t)}>✏️</button>}
+        <button style={{ ...s.btnSm("#c9a84c"), ...pad }} onClick={() => setNuevaEdicionDe(t)} title="Crear la edición del año siguiente">Nueva edición</button>
+        {t.estado === "activo" && <button style={{ ...s.btnSm("#c0392b"), ...pad }} onClick={() => cambiarEstado(t.id, "cerrado")}>Cerrar</button>}
+        {t.estado === "cerrado" && <button style={{ ...s.btnSm("#1a6e4a"), ...pad }} onClick={() => cambiarEstado(t.id, "activo")}>Reabrir</button>}
+        <button style={{ ...s.btnSm("#8a9eaa"), ...pad }} onClick={() => archivar(t)}>Archivar</button>
+        <button style={{ background:"none", border:"1.5px solid #c0392b", borderRadius:6, padding: grande ? "8px 12px" : "4px 8px", cursor:"pointer", fontSize:14, color:"#c0392b" }} onClick={() => eliminarTorneo(t.id)}>✕</button>
+      </>
+    );
+  }
 
   return (
     <div>
-      <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:"1.5rem" }}>
-        <div style={s.titulo}>🏆 Torneos</div>
-        <button style={s.btn} onClick={() => setMostrarForm(true)}>+ Nuevo torneo</button>
+      <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:"1.5rem", gap:8, flexWrap:"wrap" }}>
+        <div style={s.titulo}>{verArchivados ? "🗄️ Torneos archivados" : "🏆 Torneos"}</div>
+        <div style={{ display:"flex", alignItems:"center", gap:8 }}>
+          {verArchivados
+            ? <button style={btnLink} onClick={() => setVerArchivados(false)}>← Volver a torneos</button>
+            : <>
+                {cantArchivados > 0 && <button style={btnLink} onClick={() => setVerArchivados(true)}>Ver archivados ({cantArchivados})</button>}
+                <button style={s.btn} onClick={() => setMostrarForm(true)}>+ Nuevo torneo</button>
+              </>}
+        </div>
       </div>
 
       {/* Desktop: tabla */}
@@ -295,10 +511,10 @@ export default function Torneos() {
               </tr>
             </thead>
             <tbody>
-              {torneos.length === 0 && (
-                <tr><td colSpan={5} style={{ ...s.td, textAlign:"center", color:"#8a9eaa", padding:"2rem" }}>No hay torneos creados todavía.</td></tr>
+              {torneosVisibles.length === 0 && (
+                <tr><td colSpan={5} style={{ ...s.td, textAlign:"center", color:"#8a9eaa", padding:"2rem" }}>{verArchivados ? "No hay torneos archivados." : "No hay torneos creados todavía."}</td></tr>
               )}
-              {torneos.map(t => (
+              {torneosVisibles.map(t => (
                 <tr key={t.id}>
                   <td style={{ ...s.td, fontWeight:600 }}>{t.nombre}</td>
                   <td style={s.td}>{t.temporada || "—"}</td>
@@ -310,11 +526,7 @@ export default function Torneos() {
                   </td>
                   <td style={{ ...s.td, textAlign:"center" }}>
                     <div style={{ display:"flex", gap:6, justifyContent:"center" }}>
-                      <button style={{ background:"none", border:"1.5px solid #c9a84c", borderRadius:6, padding:"4px 8px", cursor:"pointer", fontSize:14, color:"#c9a84c" }} onClick={() => iniciarEdicion(t)}>✏️</button>
-                      {t.estado === "activo" && <button style={s.btnSm("#c0392b")} onClick={() => cambiarEstado(t.id, "cerrado")}>Cerrar</button>}
-                      {t.estado === "cerrado" && <button style={s.btnSm("#1a6e4a")} onClick={() => cambiarEstado(t.id, "activo")}>Reabrir</button>}
-                      {t.estado !== "archivado" && <button style={s.btnSm("#8a9eaa")} onClick={() => cambiarEstado(t.id, "archivado")}>Archivar</button>}
-                      <button style={{ background:"none", border:"1.5px solid #c0392b", borderRadius:6, padding:"4px 8px", cursor:"pointer", fontSize:14, color:"#c0392b" }} onClick={() => eliminarTorneo(t.id)}>✕</button>
+                      {Acciones({ t, grande:false })}
                     </div>
                   </td>
                 </tr>
@@ -327,10 +539,10 @@ export default function Torneos() {
       {/* Mobile: cards */}
       {isMobile && (
         <div style={{ display:"flex", flexDirection:"column", gap:12 }}>
-          {torneos.length === 0 && (
-            <div style={{ ...s.card, textAlign:"center", color:"#8a9eaa" }}>No hay torneos creados todavía.</div>
+          {torneosVisibles.length === 0 && (
+            <div style={{ ...s.card, textAlign:"center", color:"#8a9eaa" }}>{verArchivados ? "No hay torneos archivados." : "No hay torneos creados todavía."}</div>
           )}
-          {torneos.map(t => (
+          {torneosVisibles.map(t => (
             <div key={t.id} style={s.card}>
               <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", marginBottom:6 }}>
                 <div style={{ fontWeight:700, fontSize:15, color:"#1e3a4a", flex:1, marginRight:8 }}>{t.nombre}</div>
@@ -345,11 +557,7 @@ export default function Torneos() {
                 {t.fechaInicioInscripcion} → {t.fechaCierreInscripcion}
               </div>
               <div style={{ display:"flex", flexWrap:"wrap", gap:8 }}>
-                <button style={{ ...s.btn, fontSize:13, padding:"8px 16px" }} onClick={() => iniciarEdicion(t)}>✏️ Editar</button>
-                {t.estado === "activo" && <button style={{ ...s.btnSm("#c0392b"), padding:"8px 14px", fontSize:12 }} onClick={() => cambiarEstado(t.id, "cerrado")}>Cerrar</button>}
-                {t.estado === "cerrado" && <button style={{ ...s.btnSm("#1a6e4a"), padding:"8px 14px", fontSize:12 }} onClick={() => cambiarEstado(t.id, "activo")}>Reabrir</button>}
-                {t.estado !== "archivado" && <button style={{ ...s.btnSm("#8a9eaa"), padding:"8px 14px", fontSize:12 }} onClick={() => cambiarEstado(t.id, "archivado")}>Archivar</button>}
-                <button style={{ background:"none", border:"1.5px solid #c0392b", borderRadius:6, padding:"8px 12px", cursor:"pointer", fontSize:14, color:"#c0392b" }} onClick={() => eliminarTorneo(t.id)}>✕</button>
+                {Acciones({ t, grande:true })}
               </div>
             </div>
           ))}
@@ -365,6 +573,18 @@ export default function Torneos() {
             <button style={{ ...btnModal, background:"#8a9eaa" }} onClick={() => setMostrarForm(false)}>Cancelar</button>
           </div>
         </Modal>
+      )}
+
+      {/* Ventana: nueva edición */}
+      {nuevaEdicionDe && (
+        <ModalNuevaEdicion
+          origen={nuevaEdicionDe}
+          categorias={categorias}
+          torneos={torneos}
+          isMobile={isMobile}
+          onClose={() => setNuevaEdicionDe(null)}
+          onCreado={async () => { setNuevaEdicionDe(null); await cargarDatos(); }}
+        />
       )}
 
       {/* Ventana: editar torneo */}

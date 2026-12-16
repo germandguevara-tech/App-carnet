@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { db } from "../../firebase";
 import { collection, getDocs, doc, getDoc, updateDoc, deleteDoc, query, orderBy } from "firebase/firestore";
-import { urlVisualizacion, generarNombreCarnet, generarNombreDniFrente, generarNombreDniDorso, renombrarArchivoEnDrive } from "../../utils/drive";
+import { urlVisualizacion, generarNombreCarnet, generarNombreDniFrente, generarNombreDniDorso, renombrarArchivoEnDrive, carpetaDriveDe } from "../../utils/drive";
 import { descargarExcel } from "../../utils/excel";
 import { normalizarTexto, normalizarDNI } from "../../utils/texto";
 import ModalReporte from "./ModalReporte";
@@ -228,8 +228,7 @@ export default function Inscriptos() {
     const categoria = datosEdit.categoria;
 
     const j = jugadorSeleccionado;
-    const clubNombre = (clubes.find(c => c.uid === j.clubId)?.nombre || "").trim();
-    const torneoNombre = (torneos.find(t => t.id === j.torneoId)?.nombre || "").trim();
+    const { torneoNombre, clubNombre } = carpetaDriveDe(j, torneos, clubes);
     if (clubNombre && torneoNombre) {
       const renombres = [
         [generarNombreCarnet(j.apellido, j.nombre, j.categoria, j.dni), generarNombreCarnet(apellido, nombre, categoria, dni)],
@@ -290,9 +289,12 @@ export default function Inscriptos() {
     const listaConNombres = lista.map(j => {
       const clubNombre = (clubes.find(c => c.uid === j.clubId)?.nombre || "").trim();
       const torneoNombre = (torneos.find(t => t.id === j.torneoId)?.nombre || "").trim();
-      const rutaCarnet = rutaBase ? `${rutaBase}\\${torneoNombre}\\${clubNombre}\\${generarNombreCarnet(j.apellido, j.nombre, j.categoria, j.dni)}` : "";
-      const rutaDniFrente = rutaBase ? `${rutaBase}\\${torneoNombre}\\${clubNombre}\\${generarNombreDniFrente(j.apellido, j.nombre, j.dni)}` : "";
-      const rutaDniDorso = rutaBase ? `${rutaBase}\\${torneoNombre}\\${clubNombre}\\${generarNombreDniDorso(j.apellido, j.nombre, j.dni)}` : "";
+      // Las rutas usan la carpeta de Drive donde están las fotos (puede ser de una edición anterior)
+      const carpeta = carpetaDriveDe(j, torneos, clubes);
+      const base = `${rutaBase}\\${carpeta.torneoNombre}\\${carpeta.clubNombre}`;
+      const rutaCarnet = rutaBase ? `${base}\\${generarNombreCarnet(j.apellido, j.nombre, j.categoria, j.dni)}` : "";
+      const rutaDniFrente = rutaBase ? `${base}\\${generarNombreDniFrente(j.apellido, j.nombre, j.dni)}` : "";
+      const rutaDniDorso = rutaBase ? `${base}\\${generarNombreDniDorso(j.apellido, j.nombre, j.dni)}` : "";
       return { ...j, clubNombre, torneoNombre, rutaCarnet, rutaDniFrente, rutaDniDorso };
     });
     const torneoNombre = torneos.find(t => t.id === torneoFiltro)?.nombre || "todos";
