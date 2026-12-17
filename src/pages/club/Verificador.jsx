@@ -46,12 +46,17 @@ export default function Verificador({ onVolver }) {
       codeReader.current.decodeFromStream(stream, videoRef.current, (result, err) => {
         if (result) {
           const texto = result.getText();
-          console.log("QR leído:", texto);
-          if (texto.includes("/verificar/")) {
+          if (!texto.includes("/verificar/")) {
+            // Se sigue escaneando, pero se avisa que ese QR no es de un carnet
+            setError("Ese código QR no es de un carnet de App-Carnet.");
+            return;
+          }
+          {
             const id = texto.split("/verificar/")[1].split("?")[0].trim();
             stream.getTracks().forEach(t => t.stop());
             codeReader.current?.reset();
             setEscaneando(false);
+            setError("");
             setResultado(id);
           }
         }

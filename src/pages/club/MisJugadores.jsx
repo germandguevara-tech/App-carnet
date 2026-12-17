@@ -1,37 +1,41 @@
 import { useState, useEffect, useRef } from "react";
 import { db } from "../../firebase";
-import { collection, getDocs, query, where, doc, getDoc, updateDoc } from "firebase/firestore";
-import { urlVisualizacion } from "../../utils/drive";
+import { collection, getDocs, query, where, doc, getDoc, updateDoc, deleteDoc, limit } from "firebase/firestore";
+import { urlVisualizacion, idDeUrlDrive, eliminarArchivosDeDrive } from "../../utils/drive";
 import { verificarReactivacion } from "../../utils/inscripcion";
+import { ordenarNombresCategorias } from "../../utils/categorias";
 
 const ESTADO_INFO = {
-  pendiente: { bg:"#fff8e1", color:"#c9a84c", texto:"⏳ Pendiente" },
-  habilitado: { bg:"#e8f5ee", color:"#1a6e4a", texto:"✅ Habilitado" },
-  rechazado: { bg:"#fdecea", color:"#c0392b", texto:"❌ Rechazado" },
-  baja_solicitada: { bg:"#f5f0e8", color:"#8a9eaa", texto:"📋 Baja solicitada" },
-  inactivo: { bg:"#f5f0e8", color:"#444", texto:"🚫 Inactivo" },
-  reactivacion_solicitada: { bg:"#e8f0ff", color:"#2563eb", texto:"🔄 Reactivación solicitada" },
+  pendiente: { bg:"#fff8e1", color:"#c9a84c", texto:"⏳ Pendiente", label:"Pendiente" },
+  habilitado: { bg:"#e8f5ee", color:"#1a6e4a", texto:"✅ Habilitado", label:"Habilitado" },
+  rechazado: { bg:"#fdecea", color:"#c0392b", texto:"❌ Rechazado", label:"Rechazado" },
+  baja_solicitada: { bg:"#f5f0e8", color:"#8a9eaa", texto:"📋 Baja solicitada", label:"Baja solicitada" },
+  inactivo: { bg:"#f5f0e8", color:"#444", texto:"🚫 Inactivo", label:"Inactivo" },
+  reactivacion_solicitada: { bg:"#e8f0ff", color:"#2563eb", texto:"🔄 Reactivación solicitada", label:"Reactivación" },
 };
+
+const btnBorde = (color) => ({ background:"none", border:`1px solid ${color}`, color, borderRadius:8, padding:"6px 12px", fontSize:11, fontWeight:600, cursor:"pointer", whiteSpace:"nowrap" });
+const btnLleno = (bg) => ({ background:bg, color:"white", border:"none", borderRadius:8, padding:"6px 12px", fontSize:11, fontWeight:600, cursor:"pointer", whiteSpace:"nowrap" });
 
 export default function MisJugadores({ userData, clubData, onVolver, onReinscribir }) {
   const [jugadores, setJugadores] = useState([]);
+  const [categoriasTodas, setCategoriasTodas] = useState([]);
   const [inscripcionActiva, setInscripcionActiva] = useState(false);
   const [filtroEstado, setFiltroEstado] = useState("");
   const [filtroCategoria, setFiltroCategoria] = useState("");
   const [busqueda, setBusqueda] = useState("");
   const [loading, setLoading] = useState(true);
-  const [revisandoId, setRevisandoId] = useState(null);
+  const [ocupadoId, setOcupadoId] = useState(null);
   const inscripcionVerificada = useRef(false);
 
   useEffect(() => {
     if (!userData?.clubId) return;
     if (inscripcionVerificada.current) return;
     if (!clubData?.torneoId) {
-      // No marcar inscripcionVerificada aquí — esperar a que llegue el torneoId
+      // Todavía no llegó el torneo del club: se carga igual y se vuelve a revisar cuando llegue
       cargarJugadores(false);
       return;
     }
-    // Tenemos torneoId → marcar verificado y consultar
     inscripcionVerificada.current = true;
     verificarTorneoYCargar(clubData);
   }, [userData?.clubId, clubData?.torneoId]);
@@ -39,13 +43,9 @@ export default function MisJugadores({ userData, clubData, onVolver, onReinscrib
   async function verificarTorneoYCargar(clubSnapshot) {
     try {
       const torneoSnap = await getDoc(doc(db, "torneos_carnet", clubSnapshot.torneoId));
-      console.log("estado torneo:", torneoSnap.data()?.estado);
-      console.log("inscripcionEspecial:", clubSnapshot.inscripcionEspecial);
       const activa = (torneoSnap.exists() && torneoSnap.data().estado === "activo") || clubSnapshot.inscripcionEspecial === true;
-      console.log("activa calculada:", activa);
       cargarJugadores(activa);
-    } catch (err) {
-      console.log("error en verificarTorneoYCargar:", err.message);
+    } catch {
       cargarJugadores(false);
     }
   }
@@ -53,22 +53,40 @@ export default function MisJugadores({ userData, clubData, onVolver, onReinscrib
   async function cargarJugadores(activa) {
     setLoading(true);
     setInscripcionActiva(activa);
-    const snap = await getDocs(query(collection(db, "jugadores_carnet"), where("clubId", "==", userData.clubId)));
+    const [snap, snapCats] = await Promise.all([
+      getDocs(query(collection(db, "jugadores_carnet"), where("clubId", "==", userData.clubId))),
+      getDocs(collection(db, "categorias_carnet")),
+    ]);
+    const cats = snapCats.docs.map(d => d.data());
+    setCategoriasTodas(cats);
     let lista = snap.docs.map(d => ({ id:d.id, ...d.data() }));
     // Solo los jugadores del torneo actual del club (no los de ediciones anteriores)
     if (clubData?.torneoId) lista = lista.filter(j => j.torneoId === clubData.torneoId);
+    // Orden: por categoría (como en el panel) y después por apellido
+    const orden = ordenarNombresCategorias([...new Set(lista.map(j => j.categoria).filter(Boolean))], cats);
+    lista.sort((a, b) => {
+      const ca = orden.indexOf(a.categoria), cb = orden.indexOf(b.categoria);
+      return (ca === -1 ? 999 : ca) - (cb === -1 ? 999 : cb)
+        || `${a.apellido} ${a.nombre}`.localeCompare(`${b.apellido} ${b.nombre}`);
+    });
     setJugadores(lista);
     setLoading(false);
   }
 
-  async function solicitarBaja(id) {
-    if (!confirm("¿Querés solicitar la baja de este jugador?")) return;
-    await updateDoc(doc(db, "jugadores_carnet", id), { estado:"baja_solicitada" });
-    await cargarJugadores(inscripcionActiva);
+  async function cambiarEstado(j, estado, pregunta) {
+    if (pregunta && !confirm(pregunta)) return;
+    setOcupadoId(j.id);
+    try {
+      await updateDoc(doc(db, "jugadores_carnet", j.id), { estado });
+      await cargarJugadores(inscripcionActiva);
+    } catch (err) {
+      alert("No se pudo hacer el cambio: " + err.message);
+    }
+    setOcupadoId(null);
   }
 
   async function solicitarReactivacion(j) {
-    setRevisandoId(j.id);
+    setOcupadoId(j.id);
     try {
       const errores = await verificarReactivacion(j);
       if (errores.length > 0) {
@@ -80,19 +98,44 @@ export default function MisJugadores({ userData, clubData, onVolver, onReinscrib
     } catch (err) {
       alert("Error al solicitar la reactivación: " + err.message);
     } finally {
-      setRevisandoId(null);
+      setOcupadoId(null);
     }
   }
 
-  const jugadoresVisibles =inscripcionActiva ? jugadores : jugadores.filter(j => j.estado === "habilitado");
-  const categorias = [...new Set(jugadoresVisibles.map(j => j.categoria).filter(Boolean))];
+  // El club puede eliminar una inscripción pendiente (por ejemplo, si cargó una foto mal)
+  async function eliminarPendiente(j) {
+    if (!confirm(`¿Eliminar la inscripción de ${j.apellido}, ${j.nombre}?\n\nSe borran sus datos y sus fotos. Después lo podés volver a inscribir.`)) return;
+    setOcupadoId(j.id);
+    try {
+      await deleteDoc(doc(db, "jugadores_carnet", j.id));
+      // Las fotos van a la papelera de Drive, salvo que otro registro las use
+      const fotos = [["fotoCarnetUrl", j.fotoCarnetUrl], ["fotoDniFrente", j.fotoDniFrente], ["fotoDniDorso", j.fotoDniDorso]].filter(([, url]) => url);
+      const libres = [];
+      for (const [campo, url] of fotos) {
+        const otros = await getDocs(query(collection(db, "jugadores_carnet"), where(campo, "==", url), limit(1)));
+        if (otros.empty) libres.push(idDeUrlDrive(url));
+      }
+      await eliminarArchivosDeDrive(libres);
+      await cargarJugadores(inscripcionActiva);
+    } catch (err) {
+      alert("No se pudo eliminar: " + err.message);
+    }
+    setOcupadoId(null);
+  }
+
+  // Con la inscripción cerrada, el club solo ve a los habilitados
+  const jugadoresVisibles = inscripcionActiva ? jugadores : jugadores.filter(j => j.estado === "habilitado");
+  const categorias = ordenarNombresCategorias([...new Set(jugadoresVisibles.map(j => j.categoria).filter(Boolean))], categoriasTodas);
+  const conteos = jugadoresVisibles.reduce((acc, j) => { acc[j.estado] = (acc[j.estado] || 0) + 1; return acc; }, {});
 
   const jugadoresFiltrados = jugadoresVisibles.filter(j => {
     const coincideEstado = filtroEstado ? j.estado === filtroEstado : true;
     const coincideCategoria = filtroCategoria ? j.categoria === filtroCategoria : true;
-    const coincideBusqueda = busqueda ? `${j.apellido} ${j.nombre}`.toLowerCase().includes(busqueda.toLowerCase()) : true;
+    const coincideBusqueda = busqueda ? `${j.apellido} ${j.nombre} ${j.dni}`.toLowerCase().includes(busqueda.toLowerCase()) : true;
     return coincideEstado && coincideCategoria && coincideBusqueda;
   });
+
+  const selectStyle = { flex:1, minWidth:0, padding:"10px 12px", border:"1.5px solid #ede5d5", borderRadius:10, fontSize:13, outline:"none", background:"white" };
 
   return (
     <div>
@@ -103,53 +146,52 @@ export default function MisJugadores({ userData, clubData, onVolver, onReinscrib
 
       <div style={{ display:"flex", flexDirection:"column", gap:8, marginBottom:"1rem" }}>
         <input style={{ width:"100%", padding:"10px 14px", border:"1.5px solid #ede5d5", borderRadius:10, fontSize:14, outline:"none", boxSizing:"border-box" }}
-          placeholder="🔍 Buscar por nombre..." value={busqueda} onChange={e => setBusqueda(e.target.value)} />
+          placeholder="🔍 Buscar por nombre o DNI..." value={busqueda} onChange={e => setBusqueda(e.target.value)} />
         <div style={{ display:"flex", gap:8 }}>
           {inscripcionActiva && (
-            <select style={{ flex:1, padding:"10px 12px", border:"1.5px solid #ede5d5", borderRadius:10, fontSize:13, outline:"none", background:"white" }}
-              value={filtroEstado} onChange={e => setFiltroEstado(e.target.value)}>
-              <option value="">Todos los estados</option>
-              <option value="pendiente">Pendiente</option>
-              <option value="habilitado">Habilitado</option>
-              <option value="rechazado">Rechazado</option>
-              <option value="baja_solicitada">Baja solicitada</option>
-              <option value="inactivo">Inactivo</option>
+            <select style={selectStyle} value={filtroEstado} onChange={e => setFiltroEstado(e.target.value)}>
+              <option value="">Todos los estados ({jugadoresVisibles.length})</option>
+              {Object.entries(ESTADO_INFO).map(([id, e]) => (
+                <option key={id} value={id}>{e.label} ({conteos[id] || 0})</option>
+              ))}
             </select>
           )}
-          <select style={{ flex:1, padding:"10px 12px", border:"1.5px solid #ede5d5", borderRadius:10, fontSize:13, outline:"none", background:"white" }}
-            value={filtroCategoria} onChange={e => setFiltroCategoria(e.target.value)}>
+          <select style={selectStyle} value={filtroCategoria} onChange={e => setFiltroCategoria(e.target.value)}>
             <option value="">Todas las categorías</option>
             {categorias.map(c => <option key={c} value={c}>{c}</option>)}
           </select>
         </div>
       </div>
 
-      {!inscripcionActiva && (
+      {!inscripcionActiva && !loading && (
         <div style={{ background:"#fdecea", border:"1.5px solid #c0392b", borderRadius:10, padding:"10px 14px", fontSize:13, color:"#c0392b", marginBottom:"1rem" }}>
-          🔒 La inscripción está cerrada. No podés realizar modificaciones.
+          🔒 La inscripción está cerrada. Solo se muestran los jugadores habilitados y no se pueden hacer cambios.
         </div>
       )}
 
       {loading && <div style={{ textAlign:"center", color:"#8a9eaa", padding:"2rem" }}>Cargando...</div>}
       {!loading && jugadoresFiltrados.length === 0 && (
         <div style={{ textAlign:"center", color:"#8a9eaa", padding:"2rem", background:"white", borderRadius:12, border:"1px solid #ede5d5" }}>
-          No hay jugadores con ese filtro.
+          {jugadoresVisibles.length === 0
+            ? (inscripcionActiva ? "Todavía no inscribiste jugadores." : "No hay jugadores habilitados.")
+            : "No hay jugadores con ese filtro."}
         </div>
       )}
 
-      {jugadoresFiltrados.map(j => {
+      {!loading && jugadoresFiltrados.map(j => {
         const estado = ESTADO_INFO[j.estado] || ESTADO_INFO.pendiente;
+        const ocupado = ocupadoId === j.id;
         return (
-          <div key={j.id} style={{ background:"white", borderRadius:12, border:"1px solid #ede5d5", padding:"1rem", marginBottom:"0.75rem" }}>
+          <div key={j.id} style={{ background:"white", borderRadius:12, border:"1px solid #ede5d5", padding:"1rem", marginBottom:"0.75rem", opacity: ocupado ? 0.6 : 1 }}>
             <div style={{ display:"flex", gap:12, alignItems:"flex-start" }}>
               <div style={{ width:50, height:67, borderRadius:6, overflow:"hidden", background:"#f5f0e8", display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0, border:"1px solid #ede5d5" }}>
                 {j.fotoCarnetUrl ? <img src={urlVisualizacion(j.fotoCarnetUrl)} alt="carnet" style={{ width:"100%", height:"100%", objectFit:"cover" }} /> : <span style={{ fontSize:20 }}>👤</span>}
               </div>
-              <div style={{ flex:1 }}>
+              <div style={{ flex:1, minWidth:0 }}>
                 <div style={{ fontSize:15, fontWeight:600, color:"#1e3a4a", textTransform:"uppercase" }}>{j.apellido}, {j.nombre}</div>
                 <div style={{ fontSize:12, color:"#8a9eaa", marginTop:2 }}>DNI: {j.dni} · Nac: {j.fechaNacimiento ? j.fechaNacimiento.split("-").reverse().join("/") : "—"}</div>
                 <div style={{ fontSize:12, color:"#4a6070", marginTop:2 }}>Categoría: {j.categoria || "—"}</div>
-                {j.motivoRechazo && (
+                {j.estado === "rechazado" && j.motivoRechazo && (
                   <div style={{ fontSize:12, color:"#c0392b", marginTop:6, background:"#fdecea", borderRadius:6, padding:"4px 8px" }}>
                     Motivo: {j.motivoRechazo}
                   </div>
@@ -159,41 +201,44 @@ export default function MisJugadores({ userData, clubData, onVolver, onReinscrib
                 <span style={{ background:estado.bg, color:estado.color, borderRadius:8, padding:"4px 10px", fontSize:11, fontWeight:600, whiteSpace:"nowrap" }}>
                   {estado.texto}
                 </span>
-                {j.estado === "rechazado" && inscripcionActiva && (
+                {inscripcionActiva && j.estado === "pendiente" && (
+                  <button onClick={() => eliminarPendiente(j)} disabled={ocupado} style={btnBorde("#c0392b")}>
+                    {ocupado ? "Eliminando..." : "🗑️ Eliminar"}
+                  </button>
+                )}
+                {inscripcionActiva && j.estado === "rechazado" && (
                   <>
-                    <button
-                      onClick={() => onReinscribir(j)}
-                      style={{ background:"#1e3a4a", color:"white", border:"none", borderRadius:8, padding:"6px 12px", fontSize:11, fontWeight:600, cursor:"pointer" }}
-                    >
-                      🔄 Reinscribir
-                    </button>
+                    <button onClick={() => onReinscribir(j)} style={btnLleno("#1e3a4a")}>🔄 Reinscribir</button>
                     <button
                       onClick={() => {
                         const link = `${window.location.origin}/reinscribir/${j.id}`;
                         const msg = encodeURIComponent(`Hola ${j.nombre}, tu inscripción fue rechazada. Por favor completá el formulario para reinscribirte: ${link}`);
                         window.open(`https://wa.me/?text=${msg}`, "_blank");
                       }}
-                      style={{ background:"#25D366", color:"white", border:"none", borderRadius:8, padding:"6px 12px", fontSize:11, fontWeight:600, cursor:"pointer" }}
+                      style={btnLleno("#25D366")}
                     >
                       📤 Enviar link
                     </button>
                   </>
                 )}
-                {j.estado === "habilitado" && inscripcionActiva && (
-                  <button
-                    onClick={() => solicitarBaja(j.id)}
-                    style={{ background:"none", border:"1px solid #c0392b", color:"#c0392b", borderRadius:8, padding:"6px 12px", fontSize:11, fontWeight:600, cursor:"pointer" }}
-                  >
+                {inscripcionActiva && j.estado === "habilitado" && (
+                  <button onClick={() => cambiarEstado(j, "baja_solicitada", "¿Querés solicitar la baja de este jugador?")} disabled={ocupado} style={btnBorde("#c0392b")}>
                     Solicitar baja
                   </button>
                 )}
-                {j.estado === "inactivo" && inscripcionActiva && (
-                  <button
-                    onClick={() => solicitarReactivacion(j)}
-                    disabled={revisandoId === j.id}
-                    style={{ background:"#1e3a4a", color:"white", border:"none", borderRadius:8, padding:"6px 12px", fontSize:11, fontWeight:600, cursor:"pointer", opacity: revisandoId === j.id ? 0.6 : 1 }}
-                  >
-                    {revisandoId === j.id ? "Revisando..." : "🔄 Solicitar reactivación"}
+                {inscripcionActiva && j.estado === "baja_solicitada" && (
+                  <button onClick={() => cambiarEstado(j, "habilitado", "¿Cancelar el pedido de baja? El jugador sigue habilitado.")} disabled={ocupado} style={btnBorde("#4a6070")}>
+                    Cancelar pedido
+                  </button>
+                )}
+                {inscripcionActiva && j.estado === "inactivo" && (
+                  <button onClick={() => solicitarReactivacion(j)} disabled={ocupado} style={btnLleno("#1e3a4a")}>
+                    {ocupado ? "Revisando..." : "🔄 Solicitar reactivación"}
+                  </button>
+                )}
+                {inscripcionActiva && j.estado === "reactivacion_solicitada" && (
+                  <button onClick={() => cambiarEstado(j, "inactivo", "¿Cancelar el pedido de reactivación? El jugador sigue inactivo.")} disabled={ocupado} style={btnBorde("#4a6070")}>
+                    Cancelar pedido
                   </button>
                 )}
               </div>

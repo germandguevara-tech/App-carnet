@@ -5,6 +5,7 @@ import { subirFotosJugador, limpiarFotosViejas, eliminarArchivosDeDrive, idDeUrl
 import { normalizarTexto, normalizarDNI } from "../../utils/texto";
 import ImageCropper from "../../components/ImageCropper";
 import { verificarReglas, categoriasConCupoCompleto } from "../../utils/inscripcion";
+import { ordenarCategorias, sugerirCategoria } from "../../utils/categorias";
 
 const estilos = {
   btn: { width:"100%", background:"#1e3a4a", color:"white", border:"none", borderRadius:12, padding:"14px", fontSize:15, fontWeight:600, cursor:"pointer" },
@@ -171,6 +172,11 @@ export default function Inscripcion({ clubData, userData, torneoActivo, onVolver
   const [cropperTarget, setCropperTarget] = useState(null); // "frente" | "dorso" | "carnet"
   const [mostrarInstrucciones, setMostrarInstrucciones] = useState(() => !localStorage.getItem("instrucciones_vistas"));
   const [noMostrarDenuevo, setNoMostrarDenuevo] = useState(false);
+  // Jugador rechazado que se está reinscribiendo. Es una copia local: al tocar "Inscribir otro"
+  // se borra, para que el jugador siguiente no se guarde encima del reinscripto.
+  const [reinscribiendo, setReinscribiendo] = useState(null);
+  const [revisando, setRevisando] = useState(false);
+  const [categoriaAuto, setCategoriaAuto] = useState(false);
   // Galería: la habilita el torneo para todos o el club en forma individual. Vale para las 3 fotos.
   const permitirGaleria = torneoConfig?.permitirGaleria === true || clubData?.permitirGaleria === true;
 
@@ -189,6 +195,7 @@ export default function Inscripcion({ clubData, userData, torneoActivo, onVolver
         fechaNacimiento: jugadorAReinscribir.fechaNacimiento || "",
         categoria: jugadorAReinscribir.categoria || ""
       });
+      setReinscribiendo(jugadorAReinscribir);
       setPaso(1);
     }
   }, [jugadorAReinscribir]);
@@ -205,7 +212,7 @@ export default function Inscripcion({ clubData, userData, torneoActivo, onVolver
         const ids = catItems.map(c => typeof c === "string" ? c : c.id);
         const snapCats = await getDocs(collection(db, "categorias_carnet"));
         const todas = snapCats.docs.map(d => ({ id:d.id, ...d.data() }));
-        const delTorneo = todas.filter(c => ids.includes(c.id));
+        const delTorneo = ordenarCategorias(todas.filter(c => ids.includes(c.id)));
         setCategorias(delTorneo);
         setCategoriasLlenas(await categoriasConCupoCompleto({ torneo: torneoData, torneoId: clubData.torneoId, clubId: userData.clubId, categorias: delTorneo }).catch(() => []));
       }
@@ -221,28 +228,67 @@ export default function Inscripcion({ clubData, userData, torneoActivo, onVolver
         leerTextoDeImagen(fotoFrente),
         leerTextoDeImagen(fotoDorso)
       ]);
-      console.log("Texto frente:", textoFrente);
-      console.log("Texto dorso:", textoDorso);
       const mrzFrente = textoFrente ? parsearMRZ(textoFrente) : null;
       const mrzDorso = textoDorso ? parsearMRZ(textoDorso) : null;
       const ocrFrente = textoFrente ? parsearOCR(textoFrente) : null;
       const ocrDorso = textoDorso ? parsearOCR(textoDorso) : null;
-      console.log("MRZ frente:", mrzFrente);
-      console.log("MRZ dorso:", mrzDorso);
-      console.log("OCR frente:", ocrFrente);
-      console.log("OCR dorso:", ocrDorso);
       const mrzPriority = mrzDorso || mrzFrente;
       const ocrPriority = ocrFrente || ocrDorso;
       const resultado = combinarDatos([mrzPriority, ocrPriority]);
-      console.log("Resultado final:", resultado);
       if (resultado.apellido || resultado.nombre || resultado.dni) {
-        setDatos(prev => ({ ...prev, ...resultado, apellido: normalizarTexto(resultado.apellido), nombre: normalizarTexto(resultado.nombre), dni: normalizarDNI(resultado.dni) }));
+        const sugerida = sugerirCategoria(resultado.fechaNacimiento, torneoConfig, categorias);
+        const usarSugerida = sugerida && !datos.categoria && !categoriasLlenas.includes(sugerida);
+        if (usarSugerida) setCategoriaAuto(true);
+        setDatos(prev => ({ ...prev, ...resultado, apellido: normalizarTexto(resultado.apellido), nombre: normalizarTexto(resultado.nombre), dni: normalizarDNI(resultado.dni), ...(usarSugerida ? { categoria: sugerida } : {}) }));
       }
     } catch(e) {
-      console.log("Error:", e.message);
+      // Si no se pudo leer el DNI, el club completa los datos a mano
     }
     setProcesando(false);
     setPaso(2);
+  }
+
+  // Revisa si el jugador se puede inscribir (otro club, pases, cupo y si ya está en este club).
+  // Devuelve { error } o { snapExistente } para seguir.
+  async function revisarJugador(dni) {
+    const errores = await verificarReglas({ dni, torneo: torneoConfig, torneoId: clubData.torneoId, clubId: userData.clubId, categorias, categoriaNombre: datos.categoria, excluirId: reinscribiendo?.id });
+    if (errores.length > 0) return { error: errores.join(". ") };
+
+    const snapExistente = await getDocs(query(
+      collection(db, "jugadores_carnet"),
+      where("dni", "==", dni),
+      where("clubId", "==", userData.clubId),
+      where("torneoId", "==", clubData.torneoId)
+    ));
+    const catNueva = categorias.find(c => c.nombre === datos.categoria);
+    const tipoNuevo = catNueva?.tipo || "jugador";
+    // Bloquear solo si la nueva inscripción es jugador y ya existe un jugador activo
+    const conflicto = tipoNuevo === "jugador" && snapExistente.docs.some(d => {
+      if (d.id === reinscribiendo?.id) return false;
+      const j = d.data();
+      if (["rechazado", "inactivo"].includes(j.estado)) return false;
+      const catExistente = categorias.find(c => c.nombre === j.categoria);
+      return (catExistente?.tipo || "jugador") === "jugador";
+    });
+    if (conflicto) return { error: "Este jugador ya está inscripto en este club" };
+    return { snapExistente };
+  }
+
+  // Paso 2 → 3: se revisa antes de sacar la foto carnet, para no sacarla en vano
+  async function irPaso3() {
+    if (!datos.apellido || !datos.nombre || !datos.dni || !datos.fechaNacimiento || !datos.categoria) {
+      setError("Completá todos los campos"); return;
+    }
+    setError(""); setRevisando(true);
+    try {
+      const r = await revisarJugador(normalizarDNI(datos.dni));
+      if (r.error) { setError(r.error); return; }
+      setPaso(3);
+    } catch (e) {
+      setError("No se pudo revisar el jugador: " + e.message);
+    } finally {
+      setRevisando(false);
+    }
   }
 
   async function confirmarInscripcion() {
@@ -260,38 +306,15 @@ export default function Inscripcion({ clubData, userData, torneoActivo, onVolver
       const torneoNombre = clubData?.torneoNombre || "Torneo";
       const clubNombre = clubData?.nombre || "Club";
 
+      // Se vuelve a revisar justo antes de subir las fotos (otro club pudo inscribirlo mientras tanto)
       setProgreso("Verificando jugador...");
-      const errores = await verificarReglas({ dni, torneo: torneoConfig, torneoId: clubData.torneoId, clubId: userData.clubId, categorias, categoriaNombre: datos.categoria });
-      if (errores.length > 0) {
-        setError(errores.join(". "));
+      const revision = await revisarJugador(dni);
+      if (revision.error) {
+        setError(revision.error);
         setLoading(false);
         return;
       }
-
-      const snapExistente = await getDocs(query(
-        collection(db, "jugadores_carnet"),
-        where("dni", "==", dni),
-        where("clubId", "==", userData.clubId),
-        where("torneoId", "==", clubData.torneoId)
-      ));
-
-      const catNueva = categorias.find(c => c.nombre === datos.categoria);
-      const tipoNuevo = catNueva?.tipo || "jugador";
-
-      // Bloquear solo si la nueva inscripción es jugador y ya existe un jugador activo
-      // (se revisa antes de subir las fotos, para no dejar archivos sueltos en Drive)
-      const conflicto = tipoNuevo === "jugador" && snapExistente.docs.some(d => {
-        const j = d.data();
-        if (["rechazado", "inactivo"].includes(j.estado)) return false;
-        const catExistente = categorias.find(c => c.nombre === j.categoria);
-        return (catExistente?.tipo || "jugador") === "jugador";
-      });
-
-      if (conflicto) {
-        setError(`Este jugador ya está inscripto en este club`);
-        setLoading(false);
-        return;
-      }
+      const { snapExistente } = revision;
 
       const { urls, nombresArchivos } = await subirFotosJugador({
         fotos: { carnet: fotoCarnet, dniFrente: fotoFrente, dniDorso: fotoDorso },
@@ -323,8 +346,8 @@ export default function Inscripcion({ clubData, userData, torneoActivo, onVolver
       // Si viene del botón "Reinscribir" de un rechazado, se usa ese mismo registro
       // aunque haya cambiado la categoría, el nombre o el DNI.
       let viejo = null;
-      if (jugadorAReinscribir?.id && jugadorAReinscribir.estado === "rechazado" && jugadorAReinscribir.torneoId === clubData.torneoId) {
-        viejo = jugadorAReinscribir;
+      if (reinscribiendo?.id && reinscribiendo.estado === "rechazado" && reinscribiendo.torneoId === clubData.torneoId) {
+        viejo = reinscribiendo;
       } else {
         const docReinscribir = snapExistente.docs.find(d => {
           const j = d.data();
@@ -373,7 +396,7 @@ export default function Inscripcion({ clubData, userData, torneoActivo, onVolver
   }
 
   function resetear() {
-    setExito(false); setPaso(1);
+    setExito(false); setPaso(1); setReinscribiendo(null); setCategoriaAuto(false);
     setDatos({ apellido:"", nombre:"", dni:"", fechaNacimiento:"", categoria:"" });
     setFotoFrente(null); setFotoDorso(null); setFotoCarnet(null); setError("");
   }
@@ -506,20 +529,30 @@ export default function Inscripcion({ clubData, userData, torneoActivo, onVolver
               </div>
               <div>
                 <label style={estilos.label}>Fecha de nacimiento</label>
-                <input type="date" style={estilos.input} value={datos.fechaNacimiento} onChange={e => setDatos({...datos, fechaNacimiento:e.target.value})} />
+                <input type="date" style={estilos.input} value={datos.fechaNacimiento} onChange={e => {
+                  const fecha = e.target.value;
+                  const sugerida = sugerirCategoria(fecha, torneoConfig, categorias);
+                  // Solo se completa sola si el club no eligió una a mano
+                  if ((!datos.categoria || categoriaAuto) && sugerida && !categoriasLlenas.includes(sugerida)) {
+                    setDatos({ ...datos, fechaNacimiento: fecha, categoria: sugerida }); setCategoriaAuto(true);
+                  } else setDatos({ ...datos, fechaNacimiento: fecha });
+                }} />
               </div>
               <div>
                 <label style={estilos.label}>Categoría</label>
-                <select style={{ ...estilos.input, appearance:"none", color:"#1a2e38", WebkitTextFillColor:"#1a2e38" }} value={datos.categoria} onChange={e => setDatos({...datos, categoria:e.target.value})}>
+                <select style={{ ...estilos.input, appearance:"none", color:"#1a2e38", WebkitTextFillColor:"#1a2e38" }} value={datos.categoria} onChange={e => { setDatos({...datos, categoria:e.target.value}); setCategoriaAuto(false); }}>
                   <option value="">— Seleccioná la categoría —</option>
                   {categorias.map(c => {
                     const llena = categoriasLlenas.includes(c.nombre);
                     return <option key={c.id} value={c.nombre} disabled={llena}>{c.nombre}{llena ? " (cupo completo)" : ""}</option>;
                   })}
                 </select>
+                {categoriaAuto && datos.categoria && (
+                  <div style={{ fontSize:12, color:"#1a6e4a", marginTop:4 }}>✓ Sugerida por la fecha de nacimiento. Podés cambiarla.</div>
+                )}
               </div>
               {error && <div style={{ color:"#c0392b", fontSize:13 }}>{error}</div>}
-              <button style={estilos.btn} onClick={() => { if(!datos.apellido||!datos.nombre||!datos.dni||!datos.fechaNacimiento||!datos.categoria){setError("Completá todos los campos");return;} setError(""); setPaso(3); }}>Siguiente →</button>
+              <button style={{ ...estilos.btn, opacity: revisando ? 0.7 : 1 }} onClick={irPaso3} disabled={revisando}>{revisando ? "Revisando..." : "Siguiente →"}</button>
               <button style={estilos.btnGris} onClick={() => setPaso(1)}>← Volver</button>
             </div>
           )}

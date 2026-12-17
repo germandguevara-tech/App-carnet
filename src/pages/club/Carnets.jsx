@@ -3,6 +3,7 @@ import { db } from "../../firebase";
 import { collection, getDocs, getDoc, doc, query, where } from "firebase/firestore";
 import { urlVisualizacion } from "../../utils/drive";
 import { QRCodeSVG } from "qrcode.react";
+import { ordenarNombresCategorias } from "../../utils/categorias";
 
 export default function Carnets({ userData, onVolver }) {
   const [jugadores, setJugadores] = useState([]);
@@ -45,7 +46,9 @@ export default function Carnets({ userData, onVolver }) {
     // Solo los carnets del torneo actual del club (no los de ediciones anteriores)
     const lista = snap.docs.map(d => ({ id:d.id, ...d.data() })).filter(j => !torneoActualId || j.torneoId === torneoActualId);
     setJugadores(lista);
-    const cats = [...new Set(lista.map(j => j.categoria).filter(Boolean))].sort();
+    const snapCats = await getDocs(collection(db, "categorias_carnet"));
+    lista.sort((a, b) => `${a.apellido} ${a.nombre}`.localeCompare(`${b.apellido} ${b.nombre}`));
+    const cats = ordenarNombresCategorias([...new Set(lista.map(j => j.categoria).filter(Boolean))], snapCats.docs.map(d => d.data()));
     setCategorias(cats);
     if (cats.length > 0) setCategoriaFiltro(cats[0]);
     setLoading(false);
@@ -88,15 +91,9 @@ export default function Carnets({ userData, onVolver }) {
       {loading && (
         <div style={{ textAlign:"center", color:"rgba(255,255,255,0.5)", padding:"3rem" }}>Cargando...</div>
       )}
-      {carnetsDesactivados && (
+      {!loading && !carnetsDesactivados && jugadoresFiltrados.length === 0 && (
         <div style={{ textAlign:"center", color:"rgba(255,255,255,0.4)", padding:"3rem", fontSize:14 }}>
-          Los carnets digitales están desactivados para este club.
-        </div>
-      )}
-
-      {!loading && jugadoresFiltrados.length === 0 && (
-        <div style={{ textAlign:"center", color:"rgba(255,255,255,0.4)", padding:"3rem", fontSize:14 }}>
-          No hay jugadores habilitados en esta categoría.
+          {jugadores.length === 0 ? "Todavía no hay jugadores habilitados." : "No hay jugadores habilitados en esta categoría."}
         </div>
       )}
 
@@ -184,7 +181,7 @@ function CarnetCard({ jugador, clubData }) {
           </div>
           <div style={{ display:"flex", alignItems:"center", gap:8 }}>
             <span style={{ fontSize:12, color:"#8a9eaa", width:80 }}>Nacimiento</span>
-            <span style={{ fontSize:14, fontWeight:600, color:"#1e3a4a" }}>{jugador.fechaNacimiento}</span>
+            <span style={{ fontSize:14, fontWeight:600, color:"#1e3a4a" }}>{jugador.fechaNacimiento ? jugador.fechaNacimiento.split("-").reverse().join("/") : "—"}</span>
           </div>
         </div>
       </div>

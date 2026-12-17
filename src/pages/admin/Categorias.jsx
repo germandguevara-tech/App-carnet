@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { db } from "../../firebase";
 import { collection, addDoc, getDocs, doc, deleteDoc, updateDoc, query, where, writeBatch } from "firebase/firestore";
 import { nombresArchivosGuardados } from "../../utils/drive";
+import { ordenarCategorias } from "../../utils/categorias";
 
 const s = {
   titulo: { fontSize:22, fontWeight:600, color:"#1e3a4a", margin:0 },
@@ -12,25 +13,6 @@ const s = {
   th: { padding:"10px 14px", fontSize:11, fontWeight:600, color:"#8a9eaa", textTransform:"uppercase", letterSpacing:"0.6px", textAlign:"left", borderBottom:"1px solid #ede5d5", whiteSpace:"nowrap" },
   td: { padding:"12px 14px", fontSize:13, color:"#1e3a4a", borderBottom:"1px solid #f5f0e8", verticalAlign:"middle" },
 };
-
-// Orden de la lista: primero las de jugadores (años de mayor a menor, después
-// PRIMERA, RESERVA, TERCERA... y el resto alfabético) y al final los directivos.
-const ORDEN_DIVISIONES = ["PRIMERA", "RESERVA", "TERCERA", "CUARTA", "QUINTA", "SEXTA", "SEPTIMA", "OCTAVA", "NOVENA"];
-
-function claveOrden(c) {
-  const nombre = (c.nombre || "").toUpperCase();
-  const grupo = c.tipo === "directivo" ? 2 : /^\d{4}$/.test(nombre) ? 0 : 1;
-  if (grupo === 0) return [0, -Number(nombre), ""];
-  const pos = ORDEN_DIVISIONES.indexOf(nombre);
-  return [grupo, pos === -1 ? 99 : pos, nombre];
-}
-
-function ordenarCategorias(lista) {
-  return [...lista].sort((a, b) => {
-    const ka = claveOrden(a), kb = claveOrden(b);
-    return ka[0] - kb[0] || ka[1] - kb[1] || ka[2].localeCompare(kb[2]);
-  });
-}
 
 function useIsMobile() {
   const [isMobile, setIsMobile] = useState(() => window.innerWidth <= 768);

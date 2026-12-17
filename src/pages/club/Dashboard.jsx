@@ -15,7 +15,8 @@ export default function ClubDashboard() {
   const [jugadorAReinscribir, setJugadorAReinscribir] = useState(null);
   const { userData } = useAuth();
   const navigate = useNavigate();
-  const [stats, setStats] = useState({ total:0, pendientes:0, habilitados:0, rechazados:0 });
+  const [stats, setStats] = useState({ total:0, pendientes:0, habilitados:0, rechazados:0, bajas:0 });
+  const [torneoNombre, setTorneoNombre] = useState("");
   const [clubData, setClubData] = useState(null);
   const [torneoActivo, setTorneoActivo] = useState(null);
   const [carnetsTorneo, setCarnetsTorneo] = useState(true);
@@ -35,6 +36,7 @@ export default function ClubDashboard() {
         const torneoSnap = await getDoc(doc(db, "torneos_carnet", club.torneoId));
         if (torneoSnap.exists()) {
           setTorneoActivo(torneoSnap.data().estado === "activo");
+          setTorneoNombre(torneoSnap.data().nombre || "");
           setCarnetsTorneo(torneoSnap.data().carnetsActivos !== false);
         }
       }
@@ -48,6 +50,8 @@ export default function ClubDashboard() {
       pendientes: jugadores.filter(j => j.estado === "pendiente").length,
       habilitados: jugadores.filter(j => j.estado === "habilitado").length,
       rechazados: jugadores.filter(j => j.estado === "rechazado").length,
+      // Los que no entran en las otras tarjetas, para que cierre el total
+      bajas: jugadores.filter(j => ["baja_solicitada", "inactivo", "reactivacion_solicitada"].includes(j.estado)).length,
     });
   }
 
@@ -91,14 +95,26 @@ export default function ClubDashboard() {
           const puedeInscribir = torneoActivo === true || clubData?.inscripcionEspecial === true;
           return (
           <div>
+            {clubData && torneoActivo !== null && (
+              <div style={{ background:"white", borderRadius:12, padding:"12px 14px", border:"1px solid #ede5d5", marginBottom:10, display:"flex", justifyContent:"space-between", alignItems:"center", gap:10 }}>
+                <div style={{ minWidth:0 }}>
+                  <div style={{ fontSize:11, color:"#8a9eaa", textTransform:"uppercase", letterSpacing:"0.6px" }}>Torneo</div>
+                  <div style={{ fontSize:15, fontWeight:600, color:"#1e3a4a" }}>{torneoNombre || "—"}</div>
+                </div>
+                <span style={{ background: puedeInscribir ? "#e8f5ee" : "#fdecea", color: puedeInscribir ? "#1a6e4a" : "#c0392b", borderRadius:8, padding:"5px 10px", fontSize:12, fontWeight:600, whiteSpace:"nowrap" }}>
+                  {puedeInscribir ? (torneoActivo ? "🟢 Inscripción abierta" : "🟢 Inscripción especial") : "🔒 Inscripción cerrada"}
+                </span>
+              </div>
+            )}
             <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:10, marginBottom:"1.25rem" }}>
               {[
-                { label:"Total inscriptos", valor:stats.total, color:"#1e3a4a" },
+                { label:"Total inscriptos", valor:stats.total, color:"#1e3a4a", ancho:true },
                 { label:"Habilitados", valor:stats.habilitados, color:"#1a6e4a" },
                 { label:"Pendientes", valor:stats.pendientes, color:"#c9a84c" },
                 { label:"Rechazados", valor:stats.rechazados, color:"#c0392b" },
+                { label:"Bajas / inactivos", valor:stats.bajas, color:"#8a9eaa" },
               ].map(s => (
-                <div key={s.label} style={{ background:"white", borderRadius:12, padding:"1rem", border:"1px solid #ede5d5" }}>
+                <div key={s.label} style={{ background:"white", borderRadius:12, padding:"1rem", border:"1px solid #ede5d5", gridColumn: s.ancho ? "1 / -1" : undefined }}>
                   <div style={{ fontSize:28, fontWeight:600, color:s.color }}>{s.valor}</div>
                   <div style={{ fontSize:12, color:"#8a9eaa" }}>{s.label}</div>
                 </div>
