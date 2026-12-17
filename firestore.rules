@@ -18,27 +18,34 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    // Registro del usuario en Usuarios con su uid como identificador
-    // (el admin y los usuarios creados desde ahora lo tienen así).
+    // Registro del usuario en Usuarios: su identificador es el uid de la cuenta
+    // (todos los registros se pasaron a ese formato el 17/12/2026).
     function rutaUsuario() {
       return /databases/$(database)/documents/Usuarios/$(request.auth.uid);
     }
 
-    function esAdmin() {
-      return logueado() && exists(rutaUsuario()) && (
-        get(rutaUsuario()).data.get("Rol", "") == "admin" ||
-        get(rutaUsuario()).data.get("rol", "") == "admin"
-      );
+    function datosUsuario() {
+      return get(rutaUsuario()).data;
     }
 
-    // ¿El usuario con sesión es del club clubId?
-    // El usuario principal de cada club tiene uid == clubId. Los usuarios extra de un club
-    // tienen su registro en Usuarios/{uid} con el clubId.
+    function tieneRol(rol) {
+      return datosUsuario().get("rol", "") == rol || datosUsuario().get("Rol", "") == rol;
+    }
+
+    function esAdmin() {
+      return logueado() && exists(rutaUsuario()) && tieneRol("admin");
+    }
+
+    // Usuario de App-Carnet que no fue desactivado desde el panel.
+    // (Una cuenta que solo existe en el sistema de usuarios, sin registro en Usuarios, no cuenta.)
+    function usuarioActivo() {
+      return logueado() && exists(rutaUsuario()) && datosUsuario().get("activo", true) != false;
+    }
+
+    // ¿El usuario con sesión es un club activo y es el club clubId?
+    // (Vale también para los usuarios extra de un club: su registro tiene el clubId.)
     function esDelClub(clubId) {
-      return logueado() && (
-        clubId == request.auth.uid ||
-        (exists(rutaUsuario()) && get(rutaUsuario()).data.get("clubId", "") == clubId)
-      );
+      return usuarioActivo() && tieneRol("club") && datosUsuario().get("clubId", "") == clubId;
     }
 
     // ---------- App de ligas ----------
@@ -65,17 +72,17 @@ service cloud.firestore {
       allow write: if esAdmin();
     }
 
-    // Torneos, clubes, categorías y configuración: los leen todos los usuarios con sesión
+    // Torneos, clubes, categorías y configuración: los leen todos los usuarios activos
     // (club, visualizador, árbitro); solo el admin los modifica.
-    match /torneos_carnet/{id}    { allow read: if logueado(); allow write: if esAdmin(); }
-    match /clubes_carnet/{id}     { allow read: if logueado(); allow write: if esAdmin(); }
-    match /categorias_carnet/{id} { allow read: if logueado(); allow write: if esAdmin(); }
-    match /config_carnet/{id}     { allow read: if logueado(); allow write: if esAdmin(); }
+    match /torneos_carnet/{id}    { allow read: if usuarioActivo(); allow write: if esAdmin(); }
+    match /clubes_carnet/{id}     { allow read: if usuarioActivo(); allow write: if esAdmin(); }
+    match /categorias_carnet/{id} { allow read: if usuarioActivo(); allow write: if esAdmin(); }
+    match /config_carnet/{id}     { allow read: if usuarioActivo(); allow write: if esAdmin(); }
 
     match /jugadores_carnet/{id} {
       // Con sesión: el club ve sus jugadores y revisa DNIs de otros clubes, el visualizador
       // su torneo y la pantalla de verificación cualquier carnet.
-      allow read: if logueado();
+      allow read: if usuarioActivo();
 
       // El admin hace todo: habilitar, rechazar, borrar, pasar jugadores de torneo...
       allow write: if esAdmin();
