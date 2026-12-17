@@ -14,8 +14,7 @@ export function descargarExcel(jugadores, nombreArchivo) {
     "Ruta DNI Frente": j.rutaDniFrente || "",
     "Ruta DNI Dorso": j.rutaDniDorso || "",
     "URL Carnet (Drive)": j.fotoCarnetUrl || "",
-    "URL DNI Frente (Drive)": j.fotoDniFrente || "",
-    "URL DNI Dorso (Drive)": j.fotoDniDorso || "",
+    // Los links de las fotos del DNI no van: son privados y el Excel circula
   }));
 
   const ws = XLSX.utils.json_to_sheet(datos);
@@ -26,7 +25,7 @@ export function descargarExcel(jugadores, nombreArchivo) {
     { wch:30 }, { wch:12 }, { wch:16 },
     { wch:12 }, { wch:25 }, { wch:25 }, { wch:14 },
     { wch:16 }, { wch:60 }, { wch:60 }, { wch:60 },
-    { wch:50 }, { wch:50 }, { wch:50 }
+    { wch:50 }
   ];
   ws["!cols"] = colWidths;
 

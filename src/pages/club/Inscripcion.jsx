@@ -4,6 +4,7 @@ import { collection, addDoc, getDocs, query, where, updateDoc, doc, deleteField 
 import { subirFotosJugador, limpiarFotosViejas, eliminarArchivosDeDrive } from "../../utils/drive";
 import { normalizarTexto, normalizarDNI } from "../../utils/texto";
 import ImageCropper from "../../components/ImageCropper";
+import { leerDatosDNI } from "../../utils/dni";
 import { verificarReglas, categoriasConCupoCompleto } from "../../utils/inscripcion";
 import { ordenarCategorias, sugerirCategoria } from "../../utils/categorias";
 
@@ -15,144 +16,6 @@ const estilos = {
   stepDot: (activo, done) => ({ width:28, height:28, borderRadius:"50%", background: done ? "#c9a84c" : activo ? "#1e3a4a" : "#ede5d5", display:"flex", alignItems:"center", justifyContent:"center", fontSize:12, fontWeight:600, color: done||activo ? "white" : "#8a9eaa", flexShrink:0 }),
   stepLine: (done) => ({ flex:1, height:2, background: done ? "#c9a84c" : "#ede5d5" }),
 };
-
-function parsearMRZ(texto) {
-  const lineas = texto.split("\n").map(l => l.trim()).filter(Boolean);
-  for (let i = 0; i < lineas.length; i++) {
-    const linea = lineas[i];
-    if (linea.match(/^IDARG\d{7,8}/)) {
-      const dni = linea.match(/IDARG(\d{7,8})/)?.[1] || "";
-      const linea2 = lineas[i + 1] || "";
-      const linea3 = lineas[i + 2] || "";
-      let fechaNacimiento = "";
-      const fechaMatch = linea2.match(/(\d{6})\d?[MF]/);
-      if (fechaMatch) {
-        const f = fechaMatch[1];
-        const anio = parseInt(f.substring(0,2));
-        const anioCompleto = anio > 30 ? `19${f.substring(0,2)}` : `20${f.substring(0,2)}`;
-        const mes = f.substring(2,4);
-        const dia = f.substring(4,6);
-        const mesNum = parseInt(mes);
-        const diaNum = parseInt(dia);
-        if (mesNum >= 1 && mesNum <= 12 && diaNum >= 1 && diaNum <= 31) {
-          fechaNacimiento = `${anioCompleto}-${mes}-${dia}`;
-        }
-      }
-      let apellido = "", nombre = "";
-      if (linea3.includes("<<")) {
-        const partes = linea3.split("<<");
-        apellido = partes[0].replace(/</g, " ").trim();
-        nombre = (partes[1] || "").replace(/</g, " ").trim();
-      }
-      if (dni || apellido) {
-        return { dni, apellido, nombre, fechaNacimiento, fuente: "MRZ" };
-      }
-    }
-  }
-  return null;
-}
-
-function parsearOCR(texto) {
-  if (!texto) return null;
-  const lineas = texto.split("\n").map(l => l.trim()).filter(Boolean);
-  let apellido = "", nombre = "", dni = "", fechaNacimiento = "";
-
-  for (let i = 0; i < lineas.length; i++) {
-    const linea = lineas[i];
-    const siguiente = lineas[i + 1] || "";
-
-    if (linea.match(/Apellido|Surname/i)) {
-      let j = i + 1;
-      while (j < lineas.length && j < i + 4) {
-        const candidato = lineas[j].replace(/[^A-Za-zÁÉÍÓÚáéíóúÑñ\s]/g, "").trim();
-        if (candidato.length > 1 && !candidato.toUpperCase().includes("EXTRANJERO") && !candidato.toUpperCase().includes("DOCUMENT")) {
-          apellido = candidato;
-          break;
-        }
-        j++;
-      }
-    }
-    if (linea.match(/^Nombre|^Name/i) && !linea.match(/Nacimiento|birth/i)) {
-      const val = siguiente
-        .replace(/EXTRANJERO/gi, "")
-        .replace(/[^A-Za-zÁÉÍÓÚáéíóúÑñ\s]/g, "")
-        .trim();
-      if (val.length > 1) nombre = val;
-    }
-    if (linea.match(/Documento|Document/i)) {
-      const dniLimpio = siguiente.replace(/\./g, "").replace(/\s/g, "");
-      const dniMatch = dniLimpio.match(/\d{7,8}/);
-      if (dniMatch) dni = dniMatch[0];
-    }
-    if (linea.match(/nacimiento|birth/i)) {
-      const sig = siguiente.replace(/\//g, " ").replace(/\s+/g, " ").trim();
-      const formatoPuntos = sig.match(/(\d{1,2})\.(\d{1,2})\.(\d{4})/);
-      if (formatoPuntos) {
-        fechaNacimiento = `${formatoPuntos[3]}-${formatoPuntos[2].padStart(2,"0")}-${formatoPuntos[1].padStart(2,"0")}`;
-      } else {
-        const meses = { ENE:"01",JAN:"01",FEB:"02",MAR:"03",ABR:"04",APR:"04",MAY:"05",JUN:"06",JUL:"07",AGO:"08",AUG:"08",SEP:"09",OCT:"10",NOV:"11",DIC:"12",DEC:"12" };
-        const p = sig.match(/(\d{1,2})\s+([A-Z]{3})\s+[A-Z]{3}\s+(\d{4})/);
-        if (p) fechaNacimiento = `${p[3]}-${meses[p[2]]||"01"}-${p[1].padStart(2,"0")}`;
-      }
-    }
-  }
-  if (apellido || nombre || dni) return { apellido, nombre, dni, fechaNacimiento, fuente: "OCR" };
-  return null;
-}
-
-function combinarDatos(resultados) {
-  const combined = { apellido:"", nombre:"", dni:"", fechaNacimiento:"" };
-
-  function fechaValida(f) {
-    if (!f) return false;
-    const partes = f.split("-");
-    if (partes.length !== 3) return false;
-    const mes = parseInt(partes[1]);
-    const dia = parseInt(partes[2]);
-    return mes >= 1 && mes <= 12 && dia >= 1 && dia <= 31;
-  }
-
-  for (const r of resultados) {
-    if (!r) continue;
-    if (!combined.apellido && r.apellido && !r.apellido.toLowerCase().includes("document") && !r.apellido.toUpperCase().includes("EXTRANJERO")) combined.apellido = r.apellido;
-    if (!combined.nombre && r.nombre && !r.nombre.toLowerCase().includes("document") && !r.nombre.toUpperCase().includes("EXTRANJERO")) combined.nombre = r.nombre;
-    if (!combined.dni && r.dni) combined.dni = r.dni;
-    if (!combined.fechaNacimiento && r.fechaNacimiento && fechaValida(r.fechaNacimiento)) combined.fechaNacimiento = r.fechaNacimiento;
-  }
-  return combined;
-}
-
-// Accepts a dataURL string (from ImageCropper) or a File object.
-async function leerTextoDeImagen(fileOrDataURL) {
-  if (typeof fileOrDataURL === "string") {
-    try {
-      const [header, base64] = fileOrDataURL.split(",");
-      const mimeType = header.match(/data:([^;]+)/)?.[1] || "image/jpeg";
-      const response = await fetch(import.meta.env.VITE_APPS_SCRIPT_URL, {
-        method: "POST",
-        body: JSON.stringify({ action:"leerDNI", base64, mimeType })
-      });
-      const data = await response.json();
-      return data.ok ? data.texto : null;
-    } catch(e) { return null; }
-  }
-  return new Promise((resolve) => {
-    const reader = new FileReader();
-    reader.onload = async (e) => {
-      try {
-        const base64 = e.target.result.split(",")[1];
-        const mimeType = fileOrDataURL.type;
-        const response = await fetch(import.meta.env.VITE_APPS_SCRIPT_URL, {
-          method: "POST",
-          body: JSON.stringify({ action:"leerDNI", base64, mimeType })
-        });
-        const data = await response.json();
-        resolve(data.ok ? data.texto : null);
-      } catch(e) { resolve(null); }
-    };
-    reader.readAsDataURL(fileOrDataURL);
-  });
-}
 
 export default function Inscripcion({ clubData, userData, torneoActivo, onVolver, jugadorAReinscribir }) {
   const [paso, setPaso] = useState(1);
@@ -224,17 +87,7 @@ export default function Inscripcion({ clubData, userData, torneoActivo, onVolver
     setError("");
     setProcesando(true);
     try {
-      const [textoFrente, textoDorso] = await Promise.all([
-        leerTextoDeImagen(fotoFrente),
-        leerTextoDeImagen(fotoDorso)
-      ]);
-      const mrzFrente = textoFrente ? parsearMRZ(textoFrente) : null;
-      const mrzDorso = textoDorso ? parsearMRZ(textoDorso) : null;
-      const ocrFrente = textoFrente ? parsearOCR(textoFrente) : null;
-      const ocrDorso = textoDorso ? parsearOCR(textoDorso) : null;
-      const mrzPriority = mrzDorso || mrzFrente;
-      const ocrPriority = ocrFrente || ocrDorso;
-      const resultado = combinarDatos([mrzPriority, ocrPriority]);
+      const resultado = await leerDatosDNI(fotoFrente, fotoDorso);
       if (resultado.apellido || resultado.nombre || resultado.dni) {
         const sugerida = sugerirCategoria(resultado.fechaNacimiento, torneoConfig, categorias);
         const usarSugerida = sugerida && !datos.categoria && !categoriasLlenas.includes(sugerida);
