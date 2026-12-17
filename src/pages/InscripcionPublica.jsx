@@ -6,6 +6,8 @@ import { normalizarTexto, normalizarDNI } from "../utils/texto";
 import { useParams } from "react-router-dom";
 import ImageCropper from "../components/ImageCropper";
 import { verificarReglas, categoriasConCupoCompleto } from "../utils/inscripcion";
+import { ordenarCategorias, sugerirCategoria } from "../utils/categorias";
+import { urlVisualizacion } from "../utils/drive";
 
 const estilos = {
   btn: { width:"100%", background:"#1e3a4a", color:"white", border:"none", borderRadius:12, padding:"14px", fontSize:15, fontWeight:600, cursor:"pointer" },
@@ -135,6 +137,8 @@ export default function InscripcionPublica() {
   const [cropperTarget, setCropperTarget] = useState(null); // "frente" | "dorso" | "carnet"
   const [mostrarInstrucciones, setMostrarInstrucciones] = useState(() => !localStorage.getItem("instrucciones_vistas"));
   const [noMostrarDenuevo, setNoMostrarDenuevo] = useState(false);
+  const [revisando, setRevisando] = useState(false);
+  const [categoriaAuto, setCategoriaAuto] = useState(false);
 
   function cerrarModalInstrucciones() {
     if (noMostrarDenuevo) localStorage.setItem("instrucciones_vistas", "1");
@@ -166,7 +170,7 @@ export default function InscripcionPublica() {
         const ids = catItems.map(c => typeof c === "string" ? c : c.id);
         const snapCats = await getDocs(collection(db, "categorias_carnet"));
         const todas = snapCats.docs.map(d => ({ id:d.id, ...d.data() }));
-        const delTorneo = todas.filter(c => ids.includes(c.id));
+        const delTorneo = ordenarCategorias(todas.filter(c => ids.includes(c.id)));
         setCategorias(delTorneo);
         setCategoriasLlenas(await categoriasConCupoCompleto({ torneo, torneoId, clubId, categorias: delTorneo }).catch(() => []));
       }
@@ -218,10 +222,46 @@ export default function InscripcionPublica() {
       const ocrPriority = ocrFrente || ocrDorso;
       const resultado = combinarDatos([mrzPriority, ocrPriority]);
       if (resultado.apellido || resultado.nombre || resultado.dni) {
-        setDatos(prev => ({ ...prev, ...resultado, apellido: normalizarTexto(resultado.apellido), nombre: normalizarTexto(resultado.nombre), dni: normalizarDNI(resultado.dni) }));
+        const sugerida = sugerirCategoria(resultado.fechaNacimiento, torneoData, categorias);
+        const usarSugerida = sugerida && !datos.categoria && !categoriasLlenas.includes(sugerida);
+        if (usarSugerida) setCategoriaAuto(true);
+        setDatos(prev => ({ ...prev, ...resultado, apellido: normalizarTexto(resultado.apellido), nombre: normalizarTexto(resultado.nombre), dni: normalizarDNI(resultado.dni), ...(usarSugerida ? { categoria: sugerida } : {}) }));
       }
-    } catch(e) { console.log("Error:", e.message); }
+    } catch(e) { /* si no se pudo leer el DNI, se completan los datos a mano */ }
     setProcesando(false); setPaso(2);
+  }
+
+  // Revisa si se puede inscribir (otro club, pases, cupo y si ya está en este club).
+  // Devuelve { error } o { snapExistente } para seguir.
+  async function revisarJugador(dni) {
+    const errores = await verificarReglas({ dni, torneo: torneoData, torneoId, clubId, categorias, categoriaNombre: datos.categoria });
+    if (errores.length > 0) return { error: errores.join(". ") };
+    const snapExistente = await getDocs(query(collection(db, "jugadores_carnet"), where("dni", "==", dni), where("clubId", "==", clubId), where("torneoId", "==", torneoId)));
+    const catNueva = categorias.find(c => c.nombre === datos.categoria);
+    const tipoNuevo = catNueva?.tipo || "jugador";
+    const conflicto = tipoNuevo === "jugador" && snapExistente.docs.some(d => {
+      const j = d.data();
+      if (["rechazado", "inactivo"].includes(j.estado)) return false;
+      const catExistente = categorias.find(c => c.nombre === j.categoria);
+      return (catExistente?.tipo || "jugador") === "jugador";
+    });
+    if (conflicto) return { error: "Ya estás inscripto en este club" };
+    return { snapExistente };
+  }
+
+  // Paso 2 → 3: se revisa antes de sacar la foto carnet, para no sacarla en vano
+  async function irPaso3() {
+    if (!datos.apellido || !datos.nombre || !datos.dni || !datos.fechaNacimiento || !datos.categoria) { setError("Completá todos los campos"); return; }
+    setError(""); setRevisando(true);
+    try {
+      const r = await revisarJugador(normalizarDNI(datos.dni));
+      if (r.error) { setError(r.error); return; }
+      setPaso(3);
+    } catch (e) {
+      setError("No se pudieron revisar los datos: " + e.message);
+    } finally {
+      setRevisando(false);
+    }
   }
 
   async function confirmarInscripcion() {
@@ -237,29 +277,15 @@ export default function InscripcionPublica() {
       const torneoNombre = torneoData?.nombre || "Torneo";
       const clubNombre = clubData?.nombre || "Club";
 
+      // Se vuelve a revisar antes de subir las fotos (para no dejar archivos sueltos en Drive)
       setProgreso("Verificando jugador...");
-      const errores = await verificarReglas({ dni, torneo: torneoData, torneoId, clubId, categorias, categoriaNombre: datos.categoria });
-      if (errores.length > 0) {
-        setError(errores.join(". "));
+      const revision = await revisarJugador(dni);
+      if (revision.error) {
+        setError(revision.error);
         setLoading(false);
         return;
       }
-
-      // Se revisa antes de subir las fotos, para no dejar archivos sueltos en Drive
-      const snapExistente = await getDocs(query(collection(db, "jugadores_carnet"), where("dni", "==", dni), where("clubId", "==", clubId), where("torneoId", "==", torneoId)));
-      const catNueva = categorias.find(c => c.nombre === datos.categoria);
-      const tipoNuevo = catNueva?.tipo || "jugador";
-      const conflicto = tipoNuevo === "jugador" && snapExistente.docs.some(d => {
-        const j = d.data();
-        if (["rechazado", "inactivo"].includes(j.estado)) return false;
-        const catExistente = categorias.find(c => c.nombre === j.categoria);
-        return (catExistente?.tipo || "jugador") === "jugador";
-      });
-      if (conflicto) {
-        setError("Ya estás inscripto en este club");
-        setLoading(false);
-        return;
-      }
+      const { snapExistente } = revision;
 
       const { urls, nombresArchivos } = await subirFotosJugador({
         fotos: { carnet: fotoCarnet, dniFrente: fotoFrente, dniDorso: fotoDorso },
@@ -360,7 +386,11 @@ export default function InscripcionPublica() {
         </div>
       )}
       <div style={{ background:"#1e3a4a", padding:"1rem 1.25rem", display:"flex", alignItems:"center", gap:10 }}>
-        <div style={{ width:36, height:36, background:"#e8d5a0", borderRadius:9, display:"flex", alignItems:"center", justifyContent:"center", fontSize:18 }}>⚽</div>
+        {clubData?.logoUrl ? (
+          <img src={urlVisualizacion(clubData.logoUrl, 200)} alt="" style={{ width:36, height:36, borderRadius:"50%", objectFit:"cover", flexShrink:0 }} />
+        ) : (
+          <div style={{ width:36, height:36, background:"#e8d5a0", borderRadius:9, display:"flex", alignItems:"center", justifyContent:"center", fontSize:18 }}>⚽</div>
+        )}
         <div>
           <div style={{ color:"white", fontWeight:600, fontSize:15 }}>{clubData?.nombre}</div>
           <div style={{ color:"#e8d5a0", fontSize:11 }}>{torneoData?.nombre}</div>
@@ -441,19 +471,29 @@ export default function InscripcionPublica() {
                 <div><label style={estilos.label}>Apellido/s</label><input style={estilos.input} value={datos.apellido} onChange={e => setDatos({...datos, apellido:e.target.value})} placeholder="Apellido/s" /></div>
                 <div><label style={estilos.label}>Nombre/s</label><input style={estilos.input} value={datos.nombre} onChange={e => setDatos({...datos, nombre:e.target.value})} placeholder="Nombre/s" /></div>
                 <div><label style={estilos.label}>DNI</label><input style={estilos.input} value={datos.dni} onChange={e => setDatos({...datos, dni:e.target.value})} placeholder="Número de documento" /></div>
-                <div><label style={estilos.label}>Fecha de nacimiento</label><input type="date" style={estilos.input} value={datos.fechaNacimiento} onChange={e => setDatos({...datos, fechaNacimiento:e.target.value})} /></div>
+                <div><label style={estilos.label}>Fecha de nacimiento</label><input type="date" style={estilos.input} value={datos.fechaNacimiento} onChange={e => {
+                  const fecha = e.target.value;
+                  const sugerida = sugerirCategoria(fecha, torneoData, categorias);
+                  // Solo se completa sola si no se eligió una a mano
+                  if ((!datos.categoria || categoriaAuto) && sugerida && !categoriasLlenas.includes(sugerida)) {
+                    setDatos({ ...datos, fechaNacimiento: fecha, categoria: sugerida }); setCategoriaAuto(true);
+                  } else setDatos({ ...datos, fechaNacimiento: fecha });
+                }} /></div>
                 <div>
                   <label style={estilos.label}>Categoría</label>
-                  <select style={{ ...estilos.input, color:"#1a2e38", WebkitTextFillColor:"#1a2e38" }} value={datos.categoria} onChange={e => setDatos({...datos, categoria:e.target.value})}>
+                  <select style={{ ...estilos.input, color:"#1a2e38", WebkitTextFillColor:"#1a2e38" }} value={datos.categoria} onChange={e => { setDatos({...datos, categoria:e.target.value}); setCategoriaAuto(false); }}>
                     <option value="">— Seleccioná la categoría —</option>
                     {categorias.map(c => {
                       const llena = categoriasLlenas.includes(c.nombre);
                       return <option key={c.id} value={c.nombre} disabled={llena}>{c.nombre}{llena ? " (cupo completo)" : ""}</option>;
                     })}
                   </select>
+                  {categoriaAuto && datos.categoria && (
+                    <div style={{ fontSize:12, color:"#1a6e4a", marginTop:4 }}>✓ Sugerida por la fecha de nacimiento. Podés cambiarla.</div>
+                  )}
                 </div>
                 {error && <div style={{ color:"#c0392b", fontSize:13 }}>{error}</div>}
-                <button style={estilos.btn} onClick={() => { if(!datos.apellido||!datos.nombre||!datos.dni||!datos.fechaNacimiento||!datos.categoria){setError("Completá todos los campos");return;} setError(""); setPaso(3); }}>Siguiente →</button>
+                <button style={{ ...estilos.btn, opacity: revisando ? 0.7 : 1 }} onClick={irPaso3} disabled={revisando}>{revisando ? "Revisando..." : "Siguiente →"}</button>
                 <button style={estilos.btnGris} onClick={() => setPaso(1)}>← Volver</button>
               </div>
             )}

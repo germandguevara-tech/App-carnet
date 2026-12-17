@@ -27,7 +27,6 @@ export function AuthProvider({ children }) {
             await signOut(auth);
             return;
           }
-          console.log("AuthContext userData:", normalizado);
           setUserData(normalizado);
         }
       } else {

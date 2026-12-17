@@ -5,15 +5,10 @@ export default function UpdateBanner() {
     needRefresh: [needRefresh],
     updateServiceWorker,
   } = useRegisterSW({
-    onRegisteredSW(url, registration) {
-      console.log("SW registrado:", url, registration);
-    },
     onRegisterError(error) {
       console.error("Error registrando el service worker:", error);
     },
   });
-
-  console.log("needRefresh:", needRefresh);
 
   if (!needRefresh) return null;
 
