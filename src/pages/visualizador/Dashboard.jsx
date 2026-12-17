@@ -24,6 +24,7 @@ const ESTADO_INFO = {
   rechazado:       { bg:"#fdecea", color:"#c0392b", texto:"❌ Rechazado" },
   baja_solicitada: { bg:"#f5f0e8", color:"#8a9eaa", texto:"📋 Baja solicitada" },
   inactivo:        { bg:"#f5f0e8", color:"#444",    texto:"🚫 Inactivo" },
+  reactivacion_solicitada: { bg:"#e8f0fe", color:"#2563eb", texto:"🔄 Reactivación" },
 };
 
 export default function VisualizadorDashboard() {
@@ -212,6 +213,7 @@ export default function VisualizadorDashboard() {
         <ModalJugador
           jugador={jugadorModal}
           clubNombre={getNombreClub(jugadorModal.clubId)}
+          verDni={userData?.verDni !== false}
           onClose={() => setJugadorModal(null)}
         />
       )}
@@ -219,10 +221,16 @@ export default function VisualizadorDashboard() {
   );
 }
 
-function ModalJugador({ jugador, clubNombre, onClose }) {
+function ModalJugador({ jugador, clubNombre, verDni, onClose }) {
   const estado = ESTADO_INFO[jugador.estado] || {};
+  useEffect(() => {
+    const handler = e => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, []);
   return (
-    <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.6)", display:"flex", alignItems:"flex-end", justifyContent:"center", zIndex:1000 }}>
+    <div onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}
+      style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.6)", display:"flex", alignItems:"flex-end", justifyContent:"center", zIndex:1000 }}>
       <div style={{ background:"white", borderRadius:"20px 20px 0 0", width:"100%", maxWidth:520, maxHeight:"92vh", overflowY:"auto" }}>
         <div style={{ position:"sticky", top:0, background:"white", padding:"1rem 1.25rem", borderBottom:"1px solid #ede5d5", display:"flex", alignItems:"center", justifyContent:"space-between", borderRadius:"20px 20px 0 0" }}>
           <div style={{ fontSize:16, fontWeight:600, color:"#1e3a4a", textTransform:"uppercase" }}>
@@ -261,7 +269,7 @@ function ModalJugador({ jugador, clubNombre, onClose }) {
             ))}
           </div>
 
-          {(jugador.fotoDniFrente || jugador.fotoDniDorso) && (
+          {verDni && (jugador.fotoDniFrente || jugador.fotoDniDorso) && (
             <div>
               <div style={{ fontSize:11, color:"#8a9eaa", fontWeight:600, textTransform:"uppercase", letterSpacing:"0.5px", marginBottom:8 }}>Fotos DNI</div>
               <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:10 }}>
