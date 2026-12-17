@@ -259,3 +259,21 @@ function obtenerImagenBase64(fileId) {
     return { error: e.toString() };
   }
 }
+
+// Diagnóstico: correr a mano desde el editor si la lectura del DNI falla.
+// Muestra en el registro la respuesta completa del servicio de Google que lee el texto.
+function probarVision() {
+  const apiKey = PropertiesService.getScriptProperties().getProperty("VISION_API_KEY");
+  if (!apiKey) { Logger.log("Falta la propiedad VISION_API_KEY"); return; }
+  const respuesta = UrlFetchApp.fetch("https://vision.googleapis.com/v1/images:annotate?key=" + apiKey, {
+    method: "POST",
+    contentType: "application/json",
+    muteHttpExceptions: true,
+    payload: JSON.stringify({ requests: [{
+      image: { source: { imageUri: "https://www.gstatic.com/webp/gallery/1.jpg" } },
+      features: [{ type: "TEXT_DETECTION", maxResults: 1 }]
+    }] })
+  });
+  Logger.log("Código: " + respuesta.getResponseCode());
+  Logger.log(respuesta.getContentText().slice(0, 1500));
+}
