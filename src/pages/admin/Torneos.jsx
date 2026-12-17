@@ -372,6 +372,8 @@ export default function Torneos() {
   const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
   const [verArchivados, setVerArchivados] = useState(false);
   const [nuevaEdicionDe, setNuevaEdicionDe] = useState(null);
+  const [cargando, setCargando] = useState(true);
+  const [errorCarga, setErrorCarga] = useState("");
 
   useEffect(() => { cargarDatos(); }, []);
 
@@ -381,12 +383,27 @@ export default function Torneos() {
     return () => window.removeEventListener("resize", handler);
   }, []);
 
-  async function cargarDatos() {
-    const q = query(collection(db, "torneos_carnet"), orderBy("creadoEn", "desc"));
-    const snap = await getDocs(q);
-    setTorneos(snap.docs.map(d => ({ id:d.id, ...d.data() })));
-    const snapCat = await getDocs(query(collection(db, "categorias_carnet"), orderBy("nombre")));
-    setCategorias(snapCat.docs.map(d => ({ id:d.id, ...d.data() })));
+  // Mientras carga se muestra "Cargando..." (antes aparecía "No hay torneos creados todavía").
+  // Si la consulta falla (por ejemplo, justo después de iniciar sesión), se reintenta una vez
+  // y, si vuelve a fallar, se muestra el error con un botón para reintentar.
+  async function cargarDatos(reintento = true) {
+    setErrorCarga("");
+    try {
+      const [snap, snapCat] = await Promise.all([
+        getDocs(query(collection(db, "torneos_carnet"), orderBy("creadoEn", "desc"))),
+        getDocs(query(collection(db, "categorias_carnet"), orderBy("nombre"))),
+      ]);
+      setTorneos(snap.docs.map(d => ({ id:d.id, ...d.data() })));
+      setCategorias(snapCat.docs.map(d => ({ id:d.id, ...d.data() })));
+      setCargando(false);
+    } catch (err) {
+      if (reintento) {
+        await new Promise(r => setTimeout(r, 1500));
+        return cargarDatos(false);
+      }
+      setErrorCarga(err.message);
+      setCargando(false);
+    }
   }
 
   function quitarCategoriaCrear(id) {
@@ -524,6 +541,11 @@ export default function Torneos() {
     );
   }
 
+  const mensajeVacio = cargando
+    ? "Cargando torneos..."
+    : errorCarga
+      ? <span style={{ color:"#c0392b" }}>No se pudieron cargar los torneos ({errorCarga}). <button onClick={() => { setCargando(true); cargarDatos(); }} style={{ background:"none", border:"none", color:"#1e3a4a", fontWeight:600, textDecoration:"underline", cursor:"pointer", fontSize:"inherit" }}>Reintentar</button></span>
+      : verArchivados ? "No hay torneos archivados." : "No hay torneos creados todavía.";
   return (
     <div>
       <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:"1.5rem", gap:8, flexWrap:"wrap" }}>
@@ -553,7 +575,7 @@ export default function Torneos() {
             </thead>
             <tbody>
               {torneosVisibles.length === 0 && (
-                <tr><td colSpan={5} style={{ ...s.td, textAlign:"center", color:"#8a9eaa", padding:"2rem" }}>{verArchivados ? "No hay torneos archivados." : "No hay torneos creados todavía."}</td></tr>
+                <tr><td colSpan={5} style={{ ...s.td, textAlign:"center", color:"#8a9eaa", padding:"2rem" }}>{mensajeVacio}</td></tr>
               )}
               {torneosVisibles.map(t => (
                 <tr key={t.id}>
@@ -581,7 +603,7 @@ export default function Torneos() {
       {isMobile && (
         <div style={{ display:"flex", flexDirection:"column", gap:12 }}>
           {torneosVisibles.length === 0 && (
-            <div style={{ ...s.card, textAlign:"center", color:"#8a9eaa" }}>{verArchivados ? "No hay torneos archivados." : "No hay torneos creados todavía."}</div>
+            <div style={{ ...s.card, textAlign:"center", color:"#8a9eaa" }}>{mensajeVacio}</div>
           )}
           {torneosVisibles.map(t => (
             <div key={t.id} style={s.card}>
