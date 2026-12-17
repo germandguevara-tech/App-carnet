@@ -14,6 +14,9 @@ export function descargarExcel(jugadores, nombreArchivo) {
     "Ruta DNI Frente": j.rutaDniFrente || "",
     "Ruta DNI Dorso": j.rutaDniDorso || "",
     "URL Carnet (Drive)": j.fotoCarnetUrl || "",
+    // La misma dirección que lleva el QR del carnet digital: CorelDRAW arma el QR
+    // del carnet físico con esta columna en la fusión de impresión
+    "URL Verificación (QR)": `${window.location.origin}/verificar/${j.id}`,
     // Los links de las fotos del DNI no van: son privados y el Excel circula
   }));
 
@@ -25,7 +28,7 @@ export function descargarExcel(jugadores, nombreArchivo) {
     { wch:30 }, { wch:12 }, { wch:16 },
     { wch:12 }, { wch:25 }, { wch:25 }, { wch:14 },
     { wch:16 }, { wch:60 }, { wch:60 }, { wch:60 },
-    { wch:50 }
+    { wch:50 }, { wch:60 }
   ];
   ws["!cols"] = colWidths;
 
