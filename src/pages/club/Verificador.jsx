@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { BrowserMultiFormatReader } from "@zxing/library";
+import Verificar from "../Verificar";
 
 export default function Verificador({ onVolver }) {
   const [escaneando, setEscaneando] = useState(false);
@@ -134,14 +135,8 @@ export default function Verificador({ onVolver }) {
 
       {resultado && (
         <div style={{ display:"flex", flexDirection:"column", gap:"1rem" }}>
-          <div style={{ background:"#e8f5ee", border:"1.5px solid #1a6e4a", borderRadius:10, padding:"10px 14px", fontSize:13, color:"#1a6e4a" }}>
-            ✓ QR leído correctamente.
-          </div>
-          <iframe
-            src={`/verificar/${resultado}`}
-            style={{ width:"100%", height:"600px", border:"none", borderRadius:14 }}
-            title="Carnet verificado"
-          />
+          {/* El resultado se muestra en la misma pantalla (antes era un recuadro de alto fijo que cortaba el estado) */}
+          <Verificar idJugador={resultado} embebido />
           <button onClick={() => setResultado(null)} style={{ width:"100%", background:"#1e3a4a", color:"white", border:"none", borderRadius:12, padding:"12px", fontSize:14, fontWeight:600, cursor:"pointer" }}>
             Escanear otro
           </button>
