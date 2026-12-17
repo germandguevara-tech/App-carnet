@@ -112,6 +112,14 @@ service cloud.firestore {
       allow delete: if esDelClub(resource.data.clubId) && resource.data.estado == "pendiente";
     }
 
+    // ---------- Historial de los jugadores ----------
+    // Lo escribe solo la función registrarHistorialJugador (desde el servidor);
+    // desde la app nadie lo puede escribir, cambiar ni borrar. Lo lee solo el admin.
+    match /historial_carnet/{id} {
+      allow read: if esAdmin();
+      allow write: if false;
+    }
+
     // Cualquier otra colección queda cerrada (las reglas niegan todo lo que no está permitido arriba).
   }
 }

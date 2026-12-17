@@ -7,6 +7,7 @@ import { descargarExcel } from "../../utils/excel";
 import { textoVencimientoCarnet } from "../../utils/carnet";
 import { normalizarTexto, normalizarDNI } from "../../utils/texto";
 import ModalReporte from "./ModalReporte";
+import HistorialJugador from "./HistorialJugador";
 import { verificarReglas } from "../../utils/inscripcion";
 import { cargarConfigGeneral, MOTIVOS_RECHAZO_DEFAULT } from "../../utils/config";
 
@@ -80,6 +81,7 @@ export default function Inscriptos() {
   const [estadoFiltro, setEstadoFiltro] = useState("pendiente");
   const [loading, setLoading] = useState(false);
   const [jugadorSeleccionado, setJugadorSeleccionado] = useState(null);
+  const [verHistorial, setVerHistorial] = useState(false);
   // Motivos de rechazo: se editan en Configuración
   const [motivosRechazo, setMotivosRechazo] = useState(MOTIVOS_RECHAZO_DEFAULT);
   const [motivoRechazo, setMotivoRechazo] = useState(MOTIVOS_RECHAZO_DEFAULT[0]);
@@ -110,10 +112,11 @@ export default function Inscriptos() {
   // Escape cierra la ventana del jugador
   useEffect(() => {
     if (!jugadorSeleccionado) return;
-    const handler = e => { if (e.key === "Escape" && !eliminando) cerrarDetalle(); };
+    // Si está abierto el historial, Escape cierra solo el historial
+    const handler = e => { if (e.key === "Escape" && !eliminando) { if (verHistorial) setVerHistorial(false); else cerrarDetalle(); } };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [jugadorSeleccionado, eliminando]);
+  }, [jugadorSeleccionado, eliminando, verHistorial]);
 
   async function cargarFiltros() {
     // Se carga todo antes de elegir el torneo: así la primera carga de jugadores
@@ -290,6 +293,7 @@ export default function Inscriptos() {
 
   function cerrarDetalle() {
     setJugadorSeleccionado(null);
+    setVerHistorial(false);
     setConfirmandoEliminar(false);
     setEditando(false);
   }
@@ -663,13 +667,23 @@ export default function Inscriptos() {
       )}
 
       {/* ─── Modal de detalle (igual en mobile y desktop) ───────────────────── */}
+      {jugadorSeleccionado && verHistorial && (
+        <HistorialJugador jugador={jugadorSeleccionado} torneos={torneos} clubes={clubes} onClose={() => setVerHistorial(false)} />
+      )}
+
       {jugadorSeleccionado && (
         <div onMouseDown={e => { if (e.target === e.currentTarget && !eliminando) cerrarDetalle(); }}
           style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.5)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:1000, padding:"1rem" }}>
           <div style={{ background:"white", borderRadius:16, width:"100%", maxWidth:600, maxHeight:"90vh", overflowY:"auto" }}>
             <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", padding:"1.25rem 1.5rem", borderBottom:"1px solid #ede5d5" }}>
               <div style={{ fontSize:16, fontWeight:600, color:"#1e3a4a", textTransform:"uppercase" }}>{jugadorSeleccionado.apellido}, {jugadorSeleccionado.nombre}</div>
-              <button onClick={cerrarDetalle} style={{ background:"none", border:"none", fontSize:22, cursor:"pointer", color:"#8a9eaa" }}>×</button>
+              <div style={{ display:"flex", alignItems:"center", gap:8 }}>
+                <button onClick={() => setVerHistorial(true)} title="Historial del jugador"
+                  style={{ background:"none", border:"1px solid #c9a84c", borderRadius:6, padding:"3px 10px", fontSize:12, color:"#c9a84c", cursor:"pointer", whiteSpace:"nowrap" }}>
+                  🕘 Historial
+                </button>
+                <button onClick={cerrarDetalle} style={{ background:"none", border:"none", fontSize:22, cursor:"pointer", color:"#8a9eaa" }}>×</button>
+              </div>
             </div>
 
             <div style={{ padding:"1.5rem" }}>

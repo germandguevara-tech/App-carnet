@@ -3,6 +3,7 @@ const { initializeApp } = require("firebase-admin/app");
 const { getAuth } = require("firebase-admin/auth");
 const { getFirestore, FieldValue } = require("firebase-admin/firestore");
 const { defineSecret } = require("firebase-functions/params");
+const { onDocumentWrittenWithAuthContext } = require("firebase-functions/v2/firestore");
 
 initializeApp();
 
@@ -395,3 +396,73 @@ exports.operacionDrive = onCall({ secrets: [CLAVE_DRIVE] }, async (request) => {
   }
   throw new HttpsError("invalid-argument", "Acción desconocida");
 });
+
+// =====================================================================
+// Historial de los jugadores. Cada vez que cambia una ficha de jugadores_carnet
+// (venga de un club, del admin o de un link público), esta función anota qué
+// cambió y quién lo hizo en historial_carnet. Solo el admin lo puede leer
+// (firestore.rules) y nadie lo puede escribir desde la app.
+// Cada entrada guarda los DNI involucrados ("dnis") para ver toda la historia de
+// una persona, en todos los clubes y ediciones, aunque se borre la ficha.
+// =====================================================================
+
+const { describirCambio } = require("./historial");
+
+// Quién hizo el cambio, según lo que informa Firebase
+async function quienHizoElCambio(db, event) {
+  const authId = event.authId || "";
+  if (authId && !authId.includes("@")) {
+    const snap = await db.collection("Usuarios").doc(authId).get();
+    if (snap.exists) {
+      const u = snap.data();
+      const rol = String(u.rol || u.Rol || "").toLowerCase();
+      if (rol === "admin") return { tipo: "admin", texto: "Admin", uid: authId };
+      if (rol === "club") {
+        const c = await db.collection("clubes_carnet").where("uid", "==", authId).limit(1).get();
+        return { tipo: "club", texto: c.empty ? "Club" : `Club ${c.docs[0].data().nombre}`, uid: authId };
+      }
+      return { tipo: rol || "usuario", texto: rol || "Usuario", uid: authId };
+    }
+    return { tipo: "usuario", texto: "Usuario sin registro", uid: authId };
+  }
+  // Las fichas solo se escriben desde el servidor en el formulario público
+  if (event.authType === "service_account") return { tipo: "publico", texto: "Link público", uid: "" };
+  // Si Firebase no informa el usuario, se deduce por el tipo de cambio: las reglas de
+  // seguridad solo le permiten al club estos movimientos; todo lo demás es del admin.
+  const a = event.data?.before?.exists ? event.data.before.data() : null;
+  const b = event.data?.after?.exists ? event.data.after.data() : null;
+  const de = a?.estado, a2 = b?.estado;
+  const deClub = (!a && a2 === "pendiente") || (a && !b && de === "pendiente") ||
+    (a && b && ((["rechazado", "inactivo"].includes(de) && a2 === "pendiente") ||
+      (de === "habilitado" && a2 === "baja_solicitada") || (de === "baja_solicitada" && a2 === "habilitado") ||
+      (de === "inactivo" && a2 === "reactivacion_solicitada") || (de === "reactivacion_solicitada" && a2 === "inactivo")));
+  if (deClub) {
+    const clubId = (b || a).clubId;
+    const c = clubId ? await db.collection("clubes_carnet").where("uid", "==", clubId).limit(1).get() : null;
+    return { tipo: "club", texto: c && !c.empty ? `Club ${c.docs[0].data().nombre}` : "Club", uid: "", deducido: true };
+  }
+  return { tipo: "admin", texto: "Admin", uid: "", deducido: true };
+}
+
+exports.registrarHistorialJugador = onDocumentWrittenWithAuthContext("jugadores_carnet/{jugadorId}", async (event) => {
+  const a = event.data?.before?.exists ? event.data.before.data() : null;
+  const b = event.data?.after?.exists ? event.data.after.data() : null;
+  const cambio = describirCambio(a, b);
+  if (!cambio) return;
+  const db = getFirestore();
+  const actual = b || a;
+  const dnis = [...new Set([a?.dni, b?.dni].filter(Boolean).map(String))];
+  await db.collection("historial_carnet").add({
+    jugadorId: event.params.jugadorId,
+    dnis,
+    apellido: actual.apellido || "",
+    nombre: actual.nombre || "",
+    torneoId: actual.torneoId || "",
+    clubId: actual.clubId || "",
+    tipo: cambio.tipo,
+    detalle: cambio.detalle,
+    quien: await quienHizoElCambio(db, event),
+    fecha: FieldValue.serverTimestamp(),
+  });
+});
+
