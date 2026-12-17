@@ -1,12 +1,15 @@
 import { useState, useEffect } from "react";
-import { db } from "../firebase";
-import { collection, getDocs, doc, getDoc, query, where, updateDoc, deleteField } from "firebase/firestore";
+import { functions } from "../firebase";
+import { httpsCallable } from "firebase/functions";
 import { subirFotosJugador, limpiarFotosViejas, eliminarArchivosDeDrive, idDeUrlDrive, urlVisualizacion } from "../utils/drive";
 import { normalizarTexto, normalizarDNI } from "../utils/texto";
 import { useParams } from "react-router-dom";
 import ImageCropper from "../components/ImageCropper";
-import { verificarReglas, categoriasConCupoCompleto } from "../utils/inscripcion";
 import { ordenarCategorias, sugerirCategoria } from "../utils/categorias";
+
+// Los formularios públicos no tienen sesión: leen y guardan a través de Cloud Functions
+const formularioPublico = httpsCallable(functions, "formularioPublico");
+const enviarInscripcionPublica = httpsCallable(functions, "enviarInscripcionPublica");
 
 const estilos = {
   btn: { width:"100%", background:"#1e3a4a", color:"white", border:"none", borderRadius:12, padding:"14px", fontSize:15, fontWeight:600, cursor:"pointer" },
@@ -151,47 +154,24 @@ export default function ReinscripcionPublica() {
 
   async function cargarDatos() {
     try {
-      const jugadorSnap = await getDoc(doc(db, "jugadores_carnet", jugadorId));
-      if (!jugadorSnap.exists() || jugadorSnap.data().estado !== "rechazado") {
-        const estado = jugadorSnap.exists() ? jugadorSnap.data().estado : "";
-        setLinkInvalido(["pendiente", "habilitado"].includes(estado) ? estado : "invalido");
-        setCargando(false);
-        return;
-      }
-      const jugador = { id: jugadorSnap.id, ...jugadorSnap.data() };
+      // El servidor dice si el link sirve; si no, por qué (pendiente, habilitado o inválido)
+      const { data } = await formularioPublico({ tipo: "reinscripcion", jugadorId });
+      if (data.estadoLink !== "ok") { setLinkInvalido(data.estadoLink); setCargando(false); return; }
+      if (data.club) setClubData(data.club);
+      // Igual que la inscripción: abierta si el torneo está activo o el club tiene inscripción especial
+      if (!data.abierta) { setInscripcionCerrada(true); setCargando(false); return; }
+      const jugador = data.jugador;
       setJugadorData(jugador);
       setDatos({
-        apellido: jugador.apellido || "",
-        nombre: jugador.nombre || "",
-        dni: jugador.dni || "",
-        fechaNacimiento: jugador.fechaNacimiento || "",
-        categoria: jugador.categoria || "",
+        apellido: jugador.apellido,
+        nombre: jugador.nombre,
+        dni: jugador.dni,
+        fechaNacimiento: jugador.fechaNacimiento,
+        categoria: jugador.categoria,
       });
-
-      const snapClub = await getDocs(query(collection(db, "clubes_carnet"), where("uid", "==", jugador.clubId)));
-      const club = snapClub.empty ? null : snapClub.docs[0].data();
-      if (club) setClubData(club);
-
-      const snapTorneo = await getDocs(query(collection(db, "torneos_carnet"), where("__name__", "==", jugador.torneoId)));
-      if (!snapTorneo.empty) {
-        const torneo = snapTorneo.docs[0].data();
-        // Igual que la inscripción: abierta si el torneo está activo o el club tiene inscripción especial
-        if (torneo.estado !== "activo" && club?.inscripcionEspecial !== true) {
-          setInscripcionCerrada(true);
-          setCargando(false);
-          return;
-        }
-        setTorneoData(torneo);
-        const catItems = torneo.categorias || [];
-        if (catItems.length > 0) {
-          const ids = catItems.map(c => typeof c === "string" ? c : c.id);
-          const snapCats = await getDocs(collection(db, "categorias_carnet"));
-          const todas = snapCats.docs.map(d => ({ id:d.id, ...d.data() }));
-          const delTorneo = ordenarCategorias(todas.filter(c => ids.includes(c.id)));
-        setCategorias(delTorneo);
-        setCategoriasLlenas(await categoriasConCupoCompleto({ torneo, torneoId: jugador.torneoId, clubId: jugador.clubId, categorias: delTorneo, excluirId: jugadorId }).catch(() => []));
-        }
-      }
+      setTorneoData(data.torneo);
+      setCategorias(ordenarCategorias(data.categorias || []));
+      setCategoriasLlenas(data.categoriasLlenas || []);
     } catch(e) {
       setLinkInvalido("invalido");
     }
@@ -250,20 +230,21 @@ export default function ReinscripcionPublica() {
     setProcesando(false); setPaso(2);
   }
 
-  // Revisa si se puede reinscribir: otro club, pases, cupo y que no haya otro registro
-  // activo con el mismo DNI en este club (por ejemplo, si se corrigió el DNI).
-  async function revisarJugador(dni) {
-    const errores = await verificarReglas({ dni, torneo: torneoData, torneoId: jugadorData.torneoId, clubId: jugadorData.clubId, categorias, categoriaNombre: datos.categoria, excluirId: jugadorId });
-    if (errores.length > 0) return errores.join(". ");
-    const snapExistente = await getDocs(query(collection(db, "jugadores_carnet"), where("dni", "==", dni), where("clubId", "==", jugadorData.clubId), where("torneoId", "==", jugadorData.torneoId)));
-    const tipoNuevo = categorias.find(c => c.nombre === datos.categoria)?.tipo || "jugador";
-    const conflicto = tipoNuevo === "jugador" && snapExistente.docs.some(d => {
-      if (d.id === jugadorId) return false;
-      const j = d.data();
-      if (["rechazado", "inactivo"].includes(j.estado)) return false;
-      return (categorias.find(c => c.nombre === j.categoria)?.tipo || "jugador") === "jugador";
-    });
-    return conflicto ? "Ya hay un jugador con ese DNI inscripto en este club" : "";
+  function datosParaEnviar() {
+    return {
+      apellido: normalizarTexto(datos.apellido),
+      nombre: normalizarTexto(datos.nombre),
+      dni: normalizarDNI(datos.dni),
+      fechaNacimiento: datos.fechaNacimiento,
+      categoria: datos.categoria,
+    };
+  }
+
+  // Revisa en el servidor si se puede reinscribir: otro club, pases, cupo y que no haya otro
+  // registro activo con el mismo DNI en este club (por ejemplo, si se corrigió el DNI).
+  async function revisarJugador() {
+    const { data } = await enviarInscripcionPublica({ tipo: "reinscripcion", jugadorId, datos: datosParaEnviar(), soloRevisar: true });
+    return data.ok ? "" : data.error;
   }
 
   // Paso 2 → 3: se revisa antes de sacar la foto carnet, para no sacarla en vano
@@ -271,7 +252,7 @@ export default function ReinscripcionPublica() {
     if (!datos.apellido || !datos.nombre || !datos.dni || !datos.fechaNacimiento || !datos.categoria) { setError("Completá todos los campos"); return; }
     setError(""); setRevisando(true);
     try {
-      const err = await revisarJugador(normalizarDNI(datos.dni));
+      const err = await revisarJugador();
       if (err) { setError(err); return; }
       setPaso(3);
     } catch (e) {
@@ -295,7 +276,7 @@ export default function ReinscripcionPublica() {
       const clubNombre = clubData?.nombre || "Club";
 
       setProgreso("Verificando jugador...");
-      const errRevision = await revisarJugador(dni);
+      const errRevision = await revisarJugador();
       if (errRevision) {
         setError(errRevision);
         setLoading(false);
@@ -310,25 +291,12 @@ export default function ReinscripcionPublica() {
       idsSubidos = Object.values(urls).map(idDeUrlDrive);
 
       setProgreso("Guardando...");
-      await updateDoc(doc(db, "jugadores_carnet", jugadorId), {
-        apellido,
-        nombre,
-        dni,
-        fechaNacimiento: datos.fechaNacimiento,
-        categoria: datos.categoria,
-        estado: "pendiente",
-        motivoRechazo: "",
-        fotoCarnetUrl: urls.carnet,
-        fotoDniFrente: urls.dniFrente,
-        fotoDniDorso: urls.dniDorso,
-        nombresArchivos,
-        actualizadoEn: new Date(),
-        // Las fotos nuevas quedan en la carpeta del torneo actual
-        carpetaDrive: deleteField(),
-      });
+      // El servidor vuelve a revisar y guarda
+      const { data } = await enviarInscripcionPublica({ tipo: "reinscripcion", jugadorId, datos: datosParaEnviar(), fotos: urls, nombresArchivos });
+      if (!data.ok) throw new Error(data.error);
       guardado = true;
       // Las fotos viejas que no se reemplazaron van a la papelera de Drive
-      await limpiarFotosViejas(jugadorData, [urls.carnet, urls.dniFrente, urls.dniDorso]);
+      if (data.viejo) await limpiarFotosViejas(data.viejo, [urls.carnet, urls.dniFrente, urls.dniDorso]);
       setExito(true);
     } catch(e) {
       // Si las fotos se subieron pero no se guardó, se mandan a la papelera

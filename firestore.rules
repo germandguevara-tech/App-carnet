@@ -1,0 +1,110 @@
+rules_version = '2';
+
+// Reglas de seguridad de la base de datos del proyecto lifhur-b12e5.
+// La base es COMPARTIDA por dos apps:
+//   - App-Carnet (este proyecto): colecciones *_carnet y Usuarios.
+//   - App de ligas (C:\Users\Usuario\liga-torneos): colección ligas y todo lo que tiene adentro.
+// Estas reglas se publican para toda la base: un cambio acá afecta a las dos apps.
+//
+// Los formularios públicos de inscripción no tienen sesión: leen y guardan a través de
+// Cloud Functions (functions/index.js), que no pasan por estas reglas.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- Quién es quién ----------
+
+    function logueado() {
+      return request.auth != null;
+    }
+
+    // Registro del usuario en Usuarios con su uid como identificador
+    // (el admin y los usuarios creados desde ahora lo tienen así).
+    function rutaUsuario() {
+      return /databases/$(database)/documents/Usuarios/$(request.auth.uid);
+    }
+
+    function esAdmin() {
+      return logueado() && exists(rutaUsuario()) && (
+        get(rutaUsuario()).data.get("Rol", "") == "admin" ||
+        get(rutaUsuario()).data.get("rol", "") == "admin"
+      );
+    }
+
+    // ¿El usuario con sesión es del club clubId?
+    // El usuario principal de cada club tiene uid == clubId. Los usuarios extra de un club
+    // tienen su registro en Usuarios/{uid} con el clubId.
+    function esDelClub(clubId) {
+      return logueado() && (
+        clubId == request.auth.uid ||
+        (exists(rutaUsuario()) && get(rutaUsuario()).data.get("clubId", "") == clubId)
+      );
+    }
+
+    // ---------- App de ligas ----------
+
+    // El público ve tablas, resultados y fixtures sin sesión. Solo el admin modifica.
+    match /ligas/{documento=**} {
+      allow read: if true;
+      allow write: if esAdmin();
+    }
+
+    // Colecciones viejas de prueba (la app de ligas ya no las usa): solo lectura.
+    match /categorias/{id} { allow read: if true; allow write: if esAdmin(); }
+    match /clubes/{id}     { allow read: if true; allow write: if esAdmin(); }
+    match /jugadores/{id}  { allow read: if true; allow write: if esAdmin(); }
+    match /partidos/{id}   { allow read: if true; allow write: if esAdmin(); }
+    match /torneos/{id}    { allow read: if true; allow write: if esAdmin(); }
+    match /zonas/{id}      { allow read: if true; allow write: if esAdmin(); }
+
+    // ---------- App-Carnet ----------
+
+    // Cada usuario lee solo su propio registro (la app lo busca con where("uid", "==", uid)).
+    match /Usuarios/{id} {
+      allow read: if esAdmin() || (logueado() && resource.data.uid == request.auth.uid);
+      allow write: if esAdmin();
+    }
+
+    // Torneos, clubes, categorías y configuración: los leen todos los usuarios con sesión
+    // (club, visualizador, árbitro); solo el admin los modifica.
+    match /torneos_carnet/{id}    { allow read: if logueado(); allow write: if esAdmin(); }
+    match /clubes_carnet/{id}     { allow read: if logueado(); allow write: if esAdmin(); }
+    match /categorias_carnet/{id} { allow read: if logueado(); allow write: if esAdmin(); }
+    match /config_carnet/{id}     { allow read: if logueado(); allow write: if esAdmin(); }
+
+    match /jugadores_carnet/{id} {
+      // Con sesión: el club ve sus jugadores y revisa DNIs de otros clubes, el visualizador
+      // su torneo y la pantalla de verificación cualquier carnet.
+      allow read: if logueado();
+
+      // El admin hace todo: habilitar, rechazar, borrar, pasar jugadores de torneo...
+      allow write: if esAdmin();
+
+      // El club inscribe jugadores propios, siempre como pendientes.
+      allow create: if esDelClub(request.resource.data.clubId)
+        && request.resource.data.estado == "pendiente";
+
+      // El club modifica sus jugadores solo de estas formas:
+      allow update: if esDelClub(resource.data.clubId)
+        && request.resource.data.clubId == resource.data.clubId
+        && request.resource.data.torneoId == resource.data.torneoId
+        && (
+          // Reinscribir un rechazado o inactivo (datos y fotos nuevos): vuelve a pendiente
+          (resource.data.estado in ["rechazado", "inactivo"] && request.resource.data.estado == "pendiente")
+          ||
+          // Pedir la baja o la reactivación, o cancelar el pedido: cambia solo el estado
+          (request.resource.data.diff(resource.data).affectedKeys().hasOnly(["estado"]) && (
+            (resource.data.estado == "habilitado"              && request.resource.data.estado == "baja_solicitada") ||
+            (resource.data.estado == "baja_solicitada"         && request.resource.data.estado == "habilitado") ||
+            (resource.data.estado == "inactivo"                && request.resource.data.estado == "reactivacion_solicitada") ||
+            (resource.data.estado == "reactivacion_solicitada" && request.resource.data.estado == "inactivo")
+          ))
+        );
+
+      // El club puede borrar una inscripción suya que todavía está pendiente.
+      allow delete: if esDelClub(resource.data.clubId) && resource.data.estado == "pendiente";
+    }
+
+    // Cualquier otra colección queda cerrada (las reglas niegan todo lo que no está permitido arriba).
+  }
+}

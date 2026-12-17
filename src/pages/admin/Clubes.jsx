@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { db, authSecondary, functions } from "../../firebase";
-import { collection, addDoc, getDocs, doc, updateDoc, deleteDoc, orderBy, query, where, limit } from "firebase/firestore";
+import { collection, addDoc, getDocs, doc, setDoc, updateDoc, deleteDoc, orderBy, query, where, limit } from "firebase/firestore";
 import { createUserWithEmailAndPassword, signOut } from "firebase/auth";
 import { httpsCallable } from "firebase/functions";
 import { subirFotoADrive, urlVisualizacion, eliminarArchivosDeDrive, idDeUrlDrive, renombrarCarpetaEnDrive, renombrarArchivoPorId } from "../../utils/drive";
@@ -189,7 +189,9 @@ function ModalUsuarios({ club, onClose, torneos }) {
       if (!existe.empty) { setError("El nombre de usuario ya está en uso. Elegí otro."); setLoading(false); return; }
       const email = generarEmail(form.usuario);
       const cred = await crearCuenta(email, form.password);
-      await addDoc(collection(db, "Usuarios"), {
+      // El registro se guarda con el uid como identificador: así las reglas de seguridad
+      // saben a qué club pertenece este usuario
+      await setDoc(doc(db, "Usuarios", cred.user.uid), {
         usuario: form.usuario,
         email,
         Rol: "club", rol: "club",
@@ -501,7 +503,7 @@ export default function Clubes() {
         await eliminarArchivosDeDrive([idDeUrlDrive(logoUrl)]);
         throw err;
       }
-      await addDoc(collection(db, "Usuarios"), { usuario:form.usuario, email, Rol:"club", rol:"club", Nombre:form.nombre, uid:cred.user.uid, clubId:cred.user.uid, activo:true });
+      await setDoc(doc(db, "Usuarios", cred.user.uid), { usuario:form.usuario, email, Rol:"club", rol:"club", Nombre:form.nombre, uid:cred.user.uid, clubId:cred.user.uid, activo:true });
       await addDoc(collection(db, "clubes_carnet"), { nombre:form.nombre, usuario:form.usuario, email, torneoId:form.torneoId, uid:cred.user.uid, permitirGaleria:false, creadoEn:new Date(), logoUrl });
       if (logoPreview) URL.revokeObjectURL(logoPreview);
       setForm({ nombre:"", usuario:"", password:"", torneoId:"" });

@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { db, authSecondary, functions } from "../../firebase";
-import { collection, addDoc, getDocs, doc, updateDoc, deleteDoc, query, where } from "firebase/firestore";
+import { collection, getDocs, doc, setDoc, updateDoc, deleteDoc, query, where } from "firebase/firestore";
 import { createUserWithEmailAndPassword, signOut } from "firebase/auth";
 import { httpsCallable } from "firebase/functions";
 
@@ -226,7 +226,8 @@ function ModalNuevo({ torneos, isMobile, onClose, onCreado }) {
       // La cuenta se crea en la sesión secundaria: el administrador no cambia de sesión
       const cred = await createUserWithEmailAndPassword(authSecondary, email, valores.password);
       await signOut(authSecondary);
-      await addDoc(collection(db, "Usuarios"), {
+      // El registro se guarda con el uid como identificador (lo usan las reglas de seguridad)
+      await setDoc(doc(db, "Usuarios", cred.user.uid), {
         usuario, email,
         Rol: "visualizador", rol: "visualizador",
         uid: cred.user.uid,

@@ -1,12 +1,15 @@
 import { useState, useEffect } from "react";
-import { db } from "../firebase";
-import { collection, addDoc, getDocs, doc, getDoc, query, where, updateDoc, deleteField } from "firebase/firestore";
+import { functions } from "../firebase";
+import { httpsCallable } from "firebase/functions";
 import { subirFotosJugador, limpiarFotosViejas, eliminarArchivosDeDrive, idDeUrlDrive } from "../utils/drive";
 import { normalizarTexto, normalizarDNI } from "../utils/texto";
 import { useParams } from "react-router-dom";
 import ImageCropper from "../components/ImageCropper";
-import { verificarReglas, categoriasConCupoCompleto } from "../utils/inscripcion";
 import { ordenarCategorias, sugerirCategoria } from "../utils/categorias";
+
+// Los formularios públicos no tienen sesión: leen y guardan a través de Cloud Functions
+const formularioPublico = httpsCallable(functions, "formularioPublico");
+const enviarInscripcionPublica = httpsCallable(functions, "enviarInscripcionPublica");
 import { urlVisualizacion } from "../utils/drive";
 
 const estilos = {
@@ -149,31 +152,12 @@ export default function InscripcionPublica() {
 
   async function cargarDatos() {
     try {
-      const [torneoSnap, snapClub] = await Promise.all([
-        getDoc(doc(db, "torneos_carnet", torneoId)),
-        getDocs(query(collection(db, "clubes_carnet"), where("uid", "==", clubId))),
-      ]);
-
-      if (!torneoSnap.exists() || snapClub.empty) { setInscripcionCerrada(true); setCargando(false); return; }
-
-      const torneo = torneoSnap.data();
-      const club = snapClub.docs[0].data();
-
-      const permitida = torneo.estado === "activo" || club.inscripcionEspecial === true;
-      if (!permitida) { setInscripcionCerrada(true); setCargando(false); return; }
-
-      setTorneoData(torneo);
-      setClubData(club);
-
-      const catItems = torneo.categorias || [];
-      if (catItems.length > 0) {
-        const ids = catItems.map(c => typeof c === "string" ? c : c.id);
-        const snapCats = await getDocs(collection(db, "categorias_carnet"));
-        const todas = snapCats.docs.map(d => ({ id:d.id, ...d.data() }));
-        const delTorneo = ordenarCategorias(todas.filter(c => ids.includes(c.id)));
-        setCategorias(delTorneo);
-        setCategoriasLlenas(await categoriasConCupoCompleto({ torneo, torneoId, clubId, categorias: delTorneo }).catch(() => []));
-      }
+      const { data } = await formularioPublico({ tipo: "inscripcion", clubId, torneoId });
+      if (!data.abierta) { setInscripcionCerrada(true); setCargando(false); return; }
+      setTorneoData(data.torneo);
+      setClubData(data.club);
+      setCategorias(ordenarCategorias(data.categorias || []));
+      setCategoriasLlenas(data.categoriasLlenas || []);
     } catch(e) { setInscripcionCerrada(true); }
     setCargando(false);
   }
@@ -231,22 +215,21 @@ export default function InscripcionPublica() {
     setProcesando(false); setPaso(2);
   }
 
-  // Revisa si se puede inscribir (otro club, pases, cupo y si ya está en este club).
-  // Devuelve { error } o { snapExistente } para seguir.
-  async function revisarJugador(dni) {
-    const errores = await verificarReglas({ dni, torneo: torneoData, torneoId, clubId, categorias, categoriaNombre: datos.categoria });
-    if (errores.length > 0) return { error: errores.join(". ") };
-    const snapExistente = await getDocs(query(collection(db, "jugadores_carnet"), where("dni", "==", dni), where("clubId", "==", clubId), where("torneoId", "==", torneoId)));
-    const catNueva = categorias.find(c => c.nombre === datos.categoria);
-    const tipoNuevo = catNueva?.tipo || "jugador";
-    const conflicto = tipoNuevo === "jugador" && snapExistente.docs.some(d => {
-      const j = d.data();
-      if (["rechazado", "inactivo"].includes(j.estado)) return false;
-      const catExistente = categorias.find(c => c.nombre === j.categoria);
-      return (catExistente?.tipo || "jugador") === "jugador";
-    });
-    if (conflicto) return { error: "Ya estás inscripto en este club" };
-    return { snapExistente };
+  function datosParaEnviar() {
+    return {
+      apellido: normalizarTexto(datos.apellido),
+      nombre: normalizarTexto(datos.nombre),
+      dni: normalizarDNI(datos.dni),
+      fechaNacimiento: datos.fechaNacimiento,
+      categoria: datos.categoria,
+    };
+  }
+
+  // Revisa en el servidor si se puede inscribir (otro club, pases, cupo y si ya está en este club).
+  // Devuelve { error } o {} para seguir.
+  async function revisarJugador() {
+    const { data } = await enviarInscripcionPublica({ tipo: "inscripcion", clubId, torneoId, datos: datosParaEnviar(), soloRevisar: true });
+    return data.ok ? {} : { error: data.error };
   }
 
   // Paso 2 → 3: se revisa antes de sacar la foto carnet, para no sacarla en vano
@@ -254,7 +237,7 @@ export default function InscripcionPublica() {
     if (!datos.apellido || !datos.nombre || !datos.dni || !datos.fechaNacimiento || !datos.categoria) { setError("Completá todos los campos"); return; }
     setError(""); setRevisando(true);
     try {
-      const r = await revisarJugador(normalizarDNI(datos.dni));
+      const r = await revisarJugador();
       if (r.error) { setError(r.error); return; }
       setPaso(3);
     } catch (e) {
@@ -279,13 +262,12 @@ export default function InscripcionPublica() {
 
       // Se vuelve a revisar antes de subir las fotos (para no dejar archivos sueltos en Drive)
       setProgreso("Verificando jugador...");
-      const revision = await revisarJugador(dni);
+      const revision = await revisarJugador();
       if (revision.error) {
         setError(revision.error);
         setLoading(false);
         return;
       }
-      const { snapExistente } = revision;
 
       const { urls, nombresArchivos } = await subirFotosJugador({
         fotos: { carnet: fotoCarnet, dniFrente: fotoFrente, dniDorso: fotoDorso },
@@ -294,23 +276,13 @@ export default function InscripcionPublica() {
       });
       idsSubidos = Object.values(urls).map(idDeUrlDrive);
 
+      // El servidor vuelve a revisar y guarda (si hay un registro rechazado o inactivo, lo reemplaza)
       setProgreso("Guardando inscripción...");
-      const datosJugador = { apellido, nombre, dni, fechaNacimiento:datos.fechaNacimiento, categoria:datos.categoria, clubId, torneoId, estado:"pendiente", motivoRechazo:"", fotoCarnetUrl:urls.carnet, fotoDniFrente:urls.dniFrente, fotoDniDorso:urls.dniDorso, nombresArchivos, creadoEn:new Date() };
-
-      const docReinscribir = snapExistente.docs.find(d => {
-        const j = d.data();
-        return j.categoria === datos.categoria && ["rechazado", "inactivo"].includes(j.estado);
-      });
-
-      if (docReinscribir) {
-        // Las fotos nuevas quedan en la carpeta del torneo actual; las viejas que no se reemplazaron van a la papelera
-        await updateDoc(doc(db, "jugadores_carnet", docReinscribir.id), { ...datosJugador, carpetaDrive: deleteField() });
-        guardado = true;
-        await limpiarFotosViejas({ id: docReinscribir.id, ...docReinscribir.data() }, [urls.carnet, urls.dniFrente, urls.dniDorso]);
-      } else {
-        await addDoc(collection(db, "jugadores_carnet"), datosJugador);
-        guardado = true;
-      }
+      const { data } = await enviarInscripcionPublica({ tipo: "inscripcion", clubId, torneoId, datos: datosParaEnviar(), fotos: urls, nombresArchivos });
+      if (!data.ok) throw new Error(data.error);
+      guardado = true;
+      // Las fotos viejas que no se reemplazaron van a la papelera
+      if (data.viejo) await limpiarFotosViejas(data.viejo, [urls.carnet, urls.dniFrente, urls.dniDorso]);
       setExito(true);
     } catch(e) {
       // Si las fotos se subieron pero la inscripción no se guardó, se mandan a la papelera
