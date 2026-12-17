@@ -34,6 +34,7 @@ export default function VisualizadorDashboard() {
   const isMobile = useIsMobile();
   const [tab, setTab] = useState("jugadores");
   const [torneoNombre, setTorneoNombre] = useState("");
+  const [torneoVenceAnio, setTorneoVenceAnio] = useState("");
   const [jugadores, setJugadores] = useState([]);
   const [clubes, setClubes] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -49,7 +50,7 @@ export default function VisualizadorDashboard() {
     setLoading(true);
 
     const torneoSnap = await getDoc(doc(db, "torneos_carnet", userData.torneoId));
-    if (torneoSnap.exists()) setTorneoNombre(torneoSnap.data().nombre);
+    if (torneoSnap.exists()) { setTorneoNombre(torneoSnap.data().nombre); setTorneoVenceAnio(torneoSnap.data().carnetVenceAnio || ""); }
 
     const snapClubes = await getDocs(query(collection(db, "clubes_carnet"), where("torneoId", "==", userData.torneoId)));
     setClubes(snapClubes.docs.map(d => ({ id:d.id, ...d.data() })));
@@ -192,6 +193,7 @@ export default function VisualizadorDashboard() {
         <CarnetViz
           userData={userData}
           torneoNombre={torneoNombre}
+          torneoVenceAnio={torneoVenceAnio}
           onVolver={() => setTab("jugadores")}
         />
       )}

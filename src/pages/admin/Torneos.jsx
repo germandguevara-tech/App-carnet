@@ -99,6 +99,12 @@ function FormTorneo({ valores, onChange, isMobile, categoriasDisponibles, onQuit
           <label style={s.label}>Cierre inscripción</label>
           <input type="date" style={s.input} value={valores.fechaCierreInscripcion||""} onChange={set("fechaCierreInscripcion")} />
         </div>
+        <div>
+          <label style={s.label}>Carnets vencen el 31/12 de</label>
+          <input style={s.input} inputMode="numeric" maxLength={4} value={valores.carnetVenceAnio||""}
+            onChange={e => onChange(prev => ({ ...prev, carnetVenceAnio: e.target.value.replace(/\D/g, "").slice(0, 4) }))}
+            placeholder="Ej: 2028" />
+        </div>
       </div>
 
       <div style={{ display:"flex", flexDirection:"column", gap:8, marginBottom:16 }}>
@@ -205,6 +211,8 @@ function ModalNuevaEdicion({ origen, categorias, torneos, isMobile, onClose, onC
   const [form, setForm] = useState(() => ({
     ...sugerirSiguiente(origen),
     fechaInicioInscripcion: "", fechaCierreInscripcion: "",
+    // Los carnets nuevos de la edición siguiente vencen un año después que los de esta
+    carnetVenceAnio: /^\d{4}$/.test(origen.carnetVenceAnio || "") ? String(parseInt(origen.carnetVenceAnio) + 1) : "",
     permitirVariosClubes: origen.permitirVariosClubes === true,
     noPermitirPases: origen.noPermitirPases === true,
     permitirGaleria: origen.permitirGaleria === true,
@@ -281,6 +289,9 @@ function ModalNuevaEdicion({ origen, categorias, torneos, isMobile, onClose, onC
           motivoRechazo: "",
           creadoEn: new Date(),
           transferidoDe: id,
+          // Sigue siendo el mismo carnet: mismo número (el QR impreso) y mismo vencimiento
+          carnetId: data.carnetId || id,
+          carnetVenceAnio: data.carnetVenceAnio || origen.carnetVenceAnio || "",
           // Las fotos siguen en la carpeta de Drive de la edición anterior
           carpetaDrive: data.carpetaDrive || { torneoNombre: (origen.nombre || "").trim(), clubNombre: (clubesPorUid[j.clubId]?.nombre || "").trim() },
         }));
@@ -359,7 +370,7 @@ function ModalNuevaEdicion({ origen, categorias, torneos, isMobile, onClose, onC
   );
 }
 
-const FORM_VACIO = { nombre:"", fechaInicioInscripcion:"", fechaCierreInscripcion:"", temporada:"", permitirVariosClubes:false, noPermitirPases:false, permitirGaleria:false, carnetsActivos:true, categorias:[] };
+const FORM_VACIO = { nombre:"", fechaInicioInscripcion:"", fechaCierreInscripcion:"", temporada:"", carnetVenceAnio:"", permitirVariosClubes:false, noPermitirPases:false, permitirGaleria:false, carnetsActivos:true, categorias:[] };
 
 export default function Torneos() {
   const [torneos, setTorneos] = useState([]);
@@ -449,7 +460,7 @@ export default function Torneos() {
       typeof c === "string" ? { id:c, anioNacDesde:"", anioNacHasta:"", permitePases:false } : { permitePases:false, ...c }
     );
     setFormEdit({
-      nombre:t.nombre, temporada:t.temporada||"",
+      nombre:t.nombre, temporada:t.temporada||"", carnetVenceAnio:t.carnetVenceAnio||"",
       fechaInicioInscripcion:t.fechaInicioInscripcion, fechaCierreInscripcion:t.fechaCierreInscripcion,
       permitirVariosClubes:t.permitirVariosClubes === true, noPermitirPases:t.noPermitirPases === true,
       permitirGaleria:t.permitirGaleria === true, carnetsActivos:t.carnetsActivos !== false,
@@ -480,6 +491,7 @@ export default function Torneos() {
     await updateDoc(doc(db, "torneos_carnet", id), {
       nombre: nombreNuevo,
       temporada: formEdit.temporada,
+      carnetVenceAnio: formEdit.carnetVenceAnio || "",
       fechaInicioInscripcion: formEdit.fechaInicioInscripcion,
       fechaCierreInscripcion: formEdit.fechaCierreInscripcion,
       permitirVariosClubes: formEdit.permitirVariosClubes === true,

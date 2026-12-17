@@ -12,6 +12,7 @@ export default function Carnets({ userData, onVolver }) {
   const [carnetsDesactivados, setCarnetsDesactivados] = useState(false);
   const [clubData, setClubData] = useState(null);
   const [torneoNombre, setTorneoNombre] = useState("");
+  const [torneoVenceAnio, setTorneoVenceAnio] = useState("");
 
   useEffect(() => { cargarJugadores(); }, [userData]);
 
@@ -29,6 +30,7 @@ export default function Carnets({ userData, onVolver }) {
         if (torneoSnap.exists()) {
           carnetsTorneo = torneoSnap.data().carnetsActivos !== false;
           setTorneoNombre(torneoSnap.data().nombre || "");
+          setTorneoVenceAnio(torneoSnap.data().carnetVenceAnio || "");
         }
       }
       if (clubInfo.carnetsActivos === false || !carnetsTorneo) {
@@ -110,7 +112,7 @@ export default function Carnets({ userData, onVolver }) {
             scrollSnapAlign:"center", flexShrink:0,
             width: "calc(100vw - 2rem)", maxWidth:400,
           }}>
-            <CarnetCard jugador={j} clubData={clubData} torneoNombre={torneoNombre} alturaReservada={440} />
+            <CarnetCard jugador={j} clubData={clubData} torneoNombre={torneoNombre} torneoVenceAnio={torneoVenceAnio} alturaReservada={440} />
           </div>
         ))}
       </div>

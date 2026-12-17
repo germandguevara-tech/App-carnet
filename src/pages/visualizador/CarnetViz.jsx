@@ -4,7 +4,7 @@ import { collection, getDocs, doc, getDoc, query, where } from "firebase/firesto
 import CarnetCard from "../../components/CarnetCard";
 import { ordenarNombresCategorias } from "../../utils/categorias";
 
-export default function CarnetViz({ userData, torneoNombre, onVolver }) {
+export default function CarnetViz({ userData, torneoNombre, torneoVenceAnio, onVolver }) {
   const [jugadores, setJugadores] = useState([]);
   const [clubes, setClubes] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -97,7 +97,7 @@ export default function CarnetViz({ userData, torneoNombre, onVolver }) {
         {jugadoresFiltrados.map(j => (
           <div key={j.id} style={{ scrollSnapAlign:"center", flexShrink:0, width:"calc(100vw - 2rem)", maxWidth:400 }}>
             {/* El visualizador tiene además el filtro de club arriba: se reserva más alto */}
-            <CarnetCard jugador={j} clubData={getClubData(j.clubId)} torneoNombre={torneoNombre} alturaReservada={500} />
+            <CarnetCard jugador={j} clubData={getClubData(j.clubId)} torneoNombre={torneoNombre} torneoVenceAnio={torneoVenceAnio} alturaReservada={500} />
           </div>
         ))}
       </div>

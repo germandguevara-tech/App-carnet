@@ -3,6 +3,7 @@ import { db } from "../firebase";
 import { doc, getDoc, getDocs, collection, query, where } from "firebase/firestore";
 import { useParams } from "react-router-dom";
 import { urlVisualizacion } from "../utils/drive";
+import { textoVencimientoCarnet } from "../utils/carnet";
 
 const MOTIVO_NO_HABILITADO = {
   pendiente: "Inscripción pendiente de revisión",
@@ -126,6 +127,12 @@ export default function Verificar({ idJugador, embebido = false }) {
                   {jugador.fechaNacimiento ? jugador.fechaNacimiento.split("-").reverse().join("/") : "—"}
                 </span>
               </div>
+              {textoVencimientoCarnet(jugador, torneo) && (
+                <div style={{ display:"flex", gap:8, alignItems:"center" }}>
+                  <span style={{ fontSize:12, color:"#8a9eaa", width:90 }}>Vence</span>
+                  <span style={{ fontSize:15, fontWeight:600, color:"#1e3a4a" }}>{textoVencimientoCarnet(jugador, torneo)}</span>
+                </div>
+              )}
             </div>
           </div>
         </div>

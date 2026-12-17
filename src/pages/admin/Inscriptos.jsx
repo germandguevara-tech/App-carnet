@@ -4,6 +4,7 @@ import { collection, getDocs, doc, getDoc, updateDoc, deleteDoc, query, where, l
 import FotoPrivada from "../../components/FotoPrivada";
 import { urlVisualizacion, renombrarArchivoPorId, carpetaDriveDe, idDeUrlDrive, nombresArchivosGuardados, nombresArchivosJugador, eliminarArchivosDeDrive } from "../../utils/drive";
 import { descargarExcel } from "../../utils/excel";
+import { textoVencimientoCarnet } from "../../utils/carnet";
 import { normalizarTexto, normalizarDNI } from "../../utils/texto";
 import ModalReporte from "./ModalReporte";
 import { verificarReglas } from "../../utils/inscripcion";
@@ -414,7 +415,8 @@ export default function Inscriptos() {
       const rutaCarnet = rutaBase ? `${base}\\${archivos.carnet}` : "";
       const rutaDniFrente = rutaBase ? `${base}\\${archivos.dniFrente}` : "";
       const rutaDniDorso = rutaBase ? `${base}\\${archivos.dniDorso}` : "";
-      return { ...j, clubNombre, torneoNombre, rutaCarnet, rutaDniFrente, rutaDniDorso };
+      const venceCarnet = textoVencimientoCarnet(j, torneos.find(t => t.id === j.torneoId));
+      return { ...j, clubNombre, torneoNombre, rutaCarnet, rutaDniFrente, rutaDniDorso, venceCarnet };
     });
     const torneoNombre = torneos.find(t => t.id === torneoFiltro)?.nombre || "todos";
     descargarExcel(listaConNombres, `Inscriptos-${torneoNombre}`);

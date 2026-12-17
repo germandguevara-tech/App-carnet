@@ -1,12 +1,16 @@
 import { QRCodeSVG } from "qrcode.react";
 import { urlVisualizacion } from "../utils/drive";
+import { textoVencimientoCarnet, urlVerificacion } from "../utils/carnet";
 
 // Tarjeta del carnet digital (la usan el portal del club y el visualizador).
 // - alturaReservada: alto aproximado que ocupa lo que está fuera de la foto
 //   (encabezado, filtros, datos, QR). La foto crece hasta llenar el resto de
 //   la pantalla, sin pasar del 62 % del ancho de la tarjeta.
-export default function CarnetCard({ jugador, clubData, torneoNombre, alturaReservada = 500 }) {
+// - torneoVenceAnio: año de vencimiento de los carnets del torneo (si el jugador viene
+//   de una edición anterior, vale el de su carnet original).
+export default function CarnetCard({ jugador, clubData, torneoNombre, torneoVenceAnio = "", alturaReservada = 500 }) {
   const fecha = jugador.fechaNacimiento ? jugador.fechaNacimiento.split("-").reverse().join("/") : "—";
+  const vence = textoVencimientoCarnet(jugador, { carnetVenceAnio: torneoVenceAnio });
   return (
     <div style={{ background:"white", borderRadius:20, overflow:"hidden", boxShadow:"0 8px 32px rgba(0,0,0,0.3)" }}>
       <div style={{ background:"#1e3a4a", padding:"12px 1.25rem 1rem", display:"flex", flexDirection:"column", alignItems:"center" }}>
@@ -59,6 +63,12 @@ export default function CarnetCard({ jugador, clubData, torneoNombre, alturaRese
             <span style={{ fontSize:12, color:"#8a9eaa", width:90 }}>Nacimiento</span>
             <span style={{ fontSize:15, fontWeight:600, color:"#1e3a4a" }}>{fecha}</span>
           </div>
+          {vence && (
+            <div style={{ display:"flex", alignItems:"center", gap:8 }}>
+              <span style={{ fontSize:12, color:"#8a9eaa", width:90 }}>Vence</span>
+              <span style={{ fontSize:15, fontWeight:600, color:"#1e3a4a" }}>{vence}</span>
+            </div>
+          )}
         </div>
       </div>
 
@@ -69,7 +79,7 @@ export default function CarnetCard({ jugador, clubData, torneoNombre, alturaRese
         </div>
         <div style={{ background:"white", padding:6, borderRadius:8, lineHeight:0 }}>
           <QRCodeSVG
-            value={`${window.location.origin}/verificar/${jugador.id}`}
+            value={urlVerificacion(jugador)}
             size={100}
             bgColor="#ffffff"
             fgColor="#1e3a4a"
