@@ -6,6 +6,7 @@ import { descargarExcel } from "../../utils/excel";
 import { normalizarTexto, normalizarDNI } from "../../utils/texto";
 import ModalReporte from "./ModalReporte";
 import { verificarReglas } from "../../utils/inscripcion";
+import { cargarConfigGeneral, MOTIVOS_RECHAZO_DEFAULT } from "../../utils/config";
 
 const s = {
   titulo: { fontSize:22, fontWeight:600, color:"#1e3a4a", margin:0 },
@@ -41,16 +42,7 @@ function EtiquetaEstado({ estado, grande }) {
   );
 }
 
-const MOTIVOS_RECHAZO = [
-  "Foto carnet no coincide con el documento",
-  "Foto del DNI borrosa o ilegible",
-  "Datos no coinciden con el documento",
-  "Foto carnet de cuerpo entero (debe ser busto)",
-  "Fondo de foto carnet inadecuado",
-  "Categoría incorrecta",
-  "Foto de foto o credencial",
-  "Otro motivo"
-];
+
 
 function ThOrdenable({ campo, label, sortBy, sortDir, onSort, style }) {
   const activo = sortBy === campo;
@@ -86,7 +78,9 @@ export default function Inscriptos() {
   const [estadoFiltro, setEstadoFiltro] = useState("pendiente");
   const [loading, setLoading] = useState(false);
   const [jugadorSeleccionado, setJugadorSeleccionado] = useState(null);
-  const [motivoRechazo, setMotivoRechazo] = useState(MOTIVOS_RECHAZO[0]);
+  // Motivos de rechazo: se editan en Configuración
+  const [motivosRechazo, setMotivosRechazo] = useState(MOTIVOS_RECHAZO_DEFAULT);
+  const [motivoRechazo, setMotivoRechazo] = useState(MOTIVOS_RECHAZO_DEFAULT[0]);
   const [editando, setEditando] = useState(false);
   const [datosEdit, setDatosEdit] = useState({});
   const [confirmandoEliminar, setConfirmandoEliminar] = useState(false);
@@ -122,11 +116,14 @@ export default function Inscriptos() {
   async function cargarFiltros() {
     // Se carga todo antes de elegir el torneo: así la primera carga de jugadores
     // ya tiene las categorías (para marcar "fuera de categoría") y los clubes.
-    const [snapT, snapC, snapCats] = await Promise.all([
+    const [snapT, snapC, snapCats, config] = await Promise.all([
       getDocs(collection(db, "torneos_carnet")),
       getDocs(collection(db, "clubes_carnet")),
       getDocs(collection(db, "categorias_carnet")),
+      cargarConfigGeneral(),
     ]);
+    setMotivosRechazo(config.motivosRechazo);
+    setMotivoRechazo(config.motivosRechazo[0]);
     const listaTorneos = snapT.docs.map(d => ({ id:d.id, ...d.data() }));
     setTorneos(listaTorneos);
     setClubes(snapC.docs.map(d => ({ id:d.id, ...d.data() })));
@@ -392,8 +389,7 @@ export default function Inscriptos() {
   }
 
   async function handleDescargarExcel() {
-    const configSnap = await getDoc(doc(db, "config_carnet", "general"));
-    const rutaBase = configSnap.exists() ? configSnap.data().rutaBase : "";
+    const { rutaBase } = await cargarConfigGeneral();
     let lista = await traerJugadoresDelTorneo();
     if (estadoFiltro === "duplicado_entre_clubes") {
       lista = lista.filter(j => duplicados.includes(j.dni));
@@ -778,7 +774,7 @@ export default function Inscriptos() {
                   <button style={s.btnSm("#1a6e4a")} onClick={() => cambiarEstado(jugadorSeleccionado.id, "habilitado")}>✓ Habilitar</button>
                   <div style={{ display:"flex", gap:6, alignItems:"center", flex:1, minWidth:200 }}>
                     <select style={{ ...s.select, flex:1, fontSize:12, padding:"5px 8px" }} value={motivoRechazo} onChange={e => setMotivoRechazo(e.target.value)}>
-                      {MOTIVOS_RECHAZO.map(m => <option key={m} value={m}>{m}</option>)}
+                      {motivosRechazo.map(m => <option key={m} value={m}>{m}</option>)}
                     </select>
                     <button style={s.btnSm("#c0392b")} onClick={() => cambiarEstado(jugadorSeleccionado.id, "rechazado", motivoRechazo)}>✕ Rechazar</button>
                   </div>
@@ -789,7 +785,7 @@ export default function Inscriptos() {
                   <button style={s.btnSm("#c9a84c")} onClick={() => cambiarEstado(jugadorSeleccionado.id, "pendiente")}>Volver a pendiente</button>
                   <div style={{ display:"flex", gap:6, alignItems:"center", flex:1, minWidth:200 }}>
                     <select style={{ ...s.select, flex:1, fontSize:12, padding:"5px 8px" }} value={motivoRechazo} onChange={e => setMotivoRechazo(e.target.value)}>
-                      {MOTIVOS_RECHAZO.map(m => <option key={m} value={m}>{m}</option>)}
+                      {motivosRechazo.map(m => <option key={m} value={m}>{m}</option>)}
                     </select>
                     <button style={s.btnSm("#c0392b")} onClick={() => cambiarEstado(jugadorSeleccionado.id, "rechazado", motivoRechazo)}>✕ Rechazar</button>
                   </div>
