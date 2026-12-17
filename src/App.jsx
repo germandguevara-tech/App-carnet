@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import Login from "./pages/Login";
 import AdminDashboard from "./pages/admin/Dashboard";
@@ -18,10 +18,25 @@ function RutaProtegida({ children, rol }) {
   return children;
 }
 
+// Verificación de carnet: hace falta iniciar sesión (cualquier rol).
+// Si no hay sesión, se guarda el link para volver al carnet después del login.
+function RutaVerificar({ children }) {
+  const { user, loading } = useAuth();
+  const location = useLocation();
+  if (loading) return null;
+  if (!user) {
+    sessionStorage.setItem("volverA", location.pathname);
+    return <Navigate to="/login" />;
+  }
+  return children;
+}
+
 function RutaLogin() {
   const { user, userData, loading } = useAuth();
   if (loading) return null;
   if (user && userData) {
+    const volverA = sessionStorage.getItem("volverA");
+    if (volverA) { sessionStorage.removeItem("volverA"); return <Navigate to={volverA} />; }
     if (userData.rol === "admin") return <Navigate to="/admin" />;
     if (userData.rol === "club") return <Navigate to="/club" />;
     if (userData.rol === "arbitro") return <Navigate to="/arbitro" />;
@@ -57,7 +72,11 @@ export default function App() {
               <VisualizadorDashboard />
             </RutaProtegida>
           } />
-          <Route path="/verificar/:id" element={<Verificar />} />
+          <Route path="/verificar/:id" element={
+            <RutaVerificar>
+              <Verificar />
+            </RutaVerificar>
+          } />
           <Route path="/inscribir/:clubId/:torneoId" element={<InscripcionPublica />} />
           <Route path="/reinscribir/:jugadorId" element={<ReinscripcionPublica />} />
           <Route path="*" element={<Navigate to="/login" />} />

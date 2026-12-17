@@ -46,7 +46,10 @@ export default function Login() {
           setLoading(false);
           return;
         }
-        if (rol === "admin") navigate("/admin");
+        // Si llegó escaneando un carnet, vuelve a ese carnet
+        const volverA = sessionStorage.getItem("volverA");
+        if (volverA) { sessionStorage.removeItem("volverA"); navigate(volverA); }
+        else if (rol === "admin") navigate("/admin");
         else if (rol === "club") navigate("/club");
         else if (rol === "arbitro") navigate("/arbitro");
         else if (rol === "visualizador") navigate("/visualizador");
@@ -68,6 +71,11 @@ export default function Login() {
           <div style={{ color:"#e8d5a0", fontSize:13 }}>Sistema de inscripción de jugadores</div>
         </div>
         <form onSubmit={handleLogin} style={{ padding:"2rem" }}>
+          {sessionStorage.getItem("volverA")?.startsWith("/verificar/") && (
+            <div style={{ background:"#e8f0fe", border:"1px solid #b8cdf5", borderRadius:10, padding:"10px 14px", fontSize:13, color:"#1e3a4a", marginBottom:16 }}>
+              🔍 Para ver el carnet escaneado tenés que iniciar sesión con tu usuario de App-Carnet.
+            </div>
+          )}
           <div style={{ marginBottom:16 }}>
             <label style={{ fontSize:12, color:"#4a6070", fontWeight:600, textTransform:"uppercase", letterSpacing:"0.8px", display:"block", marginBottom:6 }}>Usuario</label>
             <input type="text" value={usuario} onChange={e => setUsuario(e.target.value)} style={{ width:"100%", padding:"12px 14px", border:"1.5px solid #ede5d5", borderRadius:10, fontSize:15, outline:"none", boxSizing:"border-box" }} required />
