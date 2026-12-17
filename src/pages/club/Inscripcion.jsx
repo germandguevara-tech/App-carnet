@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { db } from "../../firebase";
 import { collection, addDoc, getDocs, query, where, updateDoc, doc, deleteField } from "firebase/firestore";
-import { subirFotosJugador, limpiarFotosViejas, eliminarArchivosDeDrive, idDeUrlDrive } from "../../utils/drive";
+import { subirFotosJugador, limpiarFotosViejas, eliminarArchivosDeDrive } from "../../utils/drive";
 import { normalizarTexto, normalizarDNI } from "../../utils/texto";
 import ImageCropper from "../../components/ImageCropper";
 import { verificarReglas, categoriasConCupoCompleto } from "../../utils/inscripcion";
@@ -297,7 +297,7 @@ export default function Inscripcion({ clubData, userData, torneoActivo, onVolver
     }
     if (!fotoCarnet) { setError("Falta la foto carnet"); return; }
     setLoading(true); setError("");
-    let idsSubidos = [];
+    let urlsSubidas = [];
     let guardado = false;
     try {
       const apellido = normalizarTexto(datos.apellido);
@@ -321,7 +321,7 @@ export default function Inscripcion({ clubData, userData, torneoActivo, onVolver
         apellido, nombre, dni, categoria: datos.categoria, torneoNombre, clubNombre,
         onProgreso: setProgreso,
       });
-      idsSubidos = Object.values(urls).map(idDeUrlDrive);
+      urlsSubidas = Object.values(urls);
 
       setProgreso("Guardando inscripción...");
 
@@ -369,7 +369,7 @@ export default function Inscripcion({ clubData, userData, torneoActivo, onVolver
       setExito(true);
     } catch(e) {
       // Si las fotos se subieron pero la inscripción no se guardó, se mandan a la papelera
-      if (!guardado) await eliminarArchivosDeDrive(idsSubidos);
+      if (!guardado) await eliminarArchivosDeDrive(urlsSubidas);
       setError("Error al inscribir: " + e.message);
     }
     setLoading(false);

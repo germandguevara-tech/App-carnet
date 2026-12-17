@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { functions } from "../firebase";
 import { httpsCallable } from "firebase/functions";
-import { subirFotosJugador, limpiarFotosViejas, eliminarArchivosDeDrive, idDeUrlDrive } from "../utils/drive";
+import { subirFotosJugador, limpiarFotosViejas, eliminarArchivosDeDrive } from "../utils/drive";
 import { normalizarTexto, normalizarDNI } from "../utils/texto";
 import { useParams } from "react-router-dom";
 import ImageCropper from "../components/ImageCropper";
@@ -251,7 +251,7 @@ export default function InscripcionPublica() {
     if (!datos.apellido || !datos.nombre || !datos.dni || !datos.fechaNacimiento || !datos.categoria) { setError("Completá todos los campos"); return; }
     if (!fotoCarnet) { setError("Falta la foto carnet"); return; }
     setLoading(true); setError("");
-    let idsSubidos = [];
+    let urlsSubidas = [];
     let guardado = false;
     try {
       const apellido = normalizarTexto(datos.apellido);
@@ -274,7 +274,7 @@ export default function InscripcionPublica() {
         apellido, nombre, dni, categoria: datos.categoria, torneoNombre, clubNombre,
         onProgreso: setProgreso,
       });
-      idsSubidos = Object.values(urls).map(idDeUrlDrive);
+      urlsSubidas = Object.values(urls);
 
       // El servidor vuelve a revisar y guarda (si hay un registro rechazado o inactivo, lo reemplaza)
       setProgreso("Guardando inscripción...");
@@ -286,7 +286,7 @@ export default function InscripcionPublica() {
       setExito(true);
     } catch(e) {
       // Si las fotos se subieron pero la inscripción no se guardó, se mandan a la papelera
-      if (!guardado) await eliminarArchivosDeDrive(idsSubidos);
+      if (!guardado) await eliminarArchivosDeDrive(urlsSubidas);
       setError("Error al inscribir: " + e.message);
     }
     setLoading(false);

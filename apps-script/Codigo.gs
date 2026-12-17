@@ -3,6 +3,21 @@
 // Después de cambiar algo acá, pegalo allá y publicá una versión nueva
 // (Implementar → Administrar implementaciones → editar → Nueva versión).
 
+//
+// SEGURIDAD
+// - Subir fotos y leer el DNI son públicos (los usan los formularios sin sesión).
+// - Borrar, renombrar y entregar imágenes solo se hacen si el pedido trae la clave
+//   secreta. La única que la conoce es la función operacionDrive de Firebase, que
+//   antes revisa quién lo pide. La clave se guarda en
+//   Configuración del proyecto → Propiedades de la secuencia de comandos → CLAVE_DRIVE.
+
+const MAXIMO_BASE64 = 14 * 1024 * 1024; // unos 10 MB de imagen
+
+function claveValida(clave) {
+  const guardada = PropertiesService.getScriptProperties().getProperty("CLAVE_DRIVE");
+  return !!guardada && guardada.length >= 20 && clave === guardada;
+}
+
 function doPost(e) {
   try {
     const data = JSON.parse(e.postData.contents);
@@ -10,12 +25,13 @@ function doPost(e) {
     if (data.action === "leerDNI") {
       return leerCodigoDNI(data.base64, data.mimeType);
     }
-    if (data.action === "obtenerImagenBase64") {
-      const resultado = obtenerImagenBase64(data.fileId);
-      return respuestaJSON(resultado);
+
+    const conClave = ["obtenerImagenBase64", "renombrarPorId", "eliminar", "renombrarCarpeta"];
+    if (conClave.indexOf(data.action) !== -1 && !claveValida(data.clave)) {
+      return respuestaJSON({ ok: false, error: "No autorizado" });
     }
-    if (data.action === "renombrar") {
-      return renombrarArchivo(data.torneoNombre, data.clubNombre, data.nombreActual, data.nombreNuevo);
+    if (data.action === "obtenerImagenBase64") {
+      return respuestaJSON(obtenerImagenBase64(data.fileId));
     }
     if (data.action === "renombrarPorId") {
       return respuestaJSON(renombrarPorId(data.fileId, data.nombreNuevo));
@@ -30,10 +46,20 @@ function doPost(e) {
       return respuestaJSON({ ok: false, error: "Acción desconocida: " + data.action });
     }
 
-    const { torneoNombre, clubNombre, nombreArchivo, base64, mimeType } = data;
+    // Subir una foto
+    const { torneoNombre, clubNombre, nombreArchivo, base64, mimeType, privado } = data;
     // clubNombre puede venir vacío: los logos se guardan directo en App-Carnet/Logos
     if (!torneoNombre || !nombreArchivo || !base64) {
       return respuestaJSON({ ok: false, error: "Faltan datos para subir el archivo" });
+    }
+    if (!/^image\/[a-z0-9.+-]+$/i.test(String(mimeType))) {
+      return respuestaJSON({ ok: false, error: "Solo se pueden subir imágenes" });
+    }
+    if (String(base64).length > MAXIMO_BASE64) {
+      return respuestaJSON({ ok: false, error: "La imagen es demasiado grande" });
+    }
+    if (/[\/\\]/.test(torneoNombre + (clubNombre || "") + nombreArchivo)) {
+      return respuestaJSON({ ok: false, error: "Nombre inválido" });
     }
     const carpetaRaiz = obtenerOCrearCarpeta("App-Carnet", DriveApp.getRootFolder());
     const carpetaTorneo = obtenerOCrearCarpeta(torneoNombre, carpetaRaiz);
@@ -41,19 +67,49 @@ function doPost(e) {
 
     const blob = Utilities.newBlob(Utilities.base64Decode(base64), mimeType, nombreArchivo);
 
-    const archivosExistentes = carpetaClub.getFilesByName(nombreArchivo);
-    if (archivosExistentes.hasNext()) {
-      archivosExistentes.next().setTrashed(true);
-    }
-
+    // Ya no se borra el archivo que tenga el mismo nombre: eso permitía que
+    // cualquiera borrara fotos ajenas. Las fotos viejas las limpia la app.
     const archivo = carpetaClub.createFile(blob);
-    archivo.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+    // Las fotos del DNI quedan privadas; la foto carnet y los logos, con link
+    // (los necesitan el carnet digital y la verificación).
+    if (!privado) {
+      archivo.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+    }
 
     return respuestaJSON({ ok: true, url: archivo.getUrl(), id: archivo.getId() });
 
   } catch(err) {
     return respuestaJSON({ ok: false, error: err.message });
   }
+}
+
+// Correr UNA vez a mano desde el editor (elegir "quitarLinkFotosDni" arriba y tocar Ejecutar):
+// les saca el link público a las fotos del DNI que ya existen.
+// Si son muchas, corta a los 5 minutos y avisa: volvé a ejecutarla hasta que diga "Listo".
+function quitarLinkFotosDni() {
+  const inicio = Date.now();
+  const raices = DriveApp.getRootFolder().getFoldersByName("App-Carnet");
+  if (!raices.hasNext()) { Logger.log("No existe la carpeta App-Carnet"); return; }
+  const pendientes = [raices.next()];
+  let cambiadas = 0;
+  while (pendientes.length > 0) {
+    if (Date.now() - inicio > 5 * 60 * 1000) {
+      Logger.log("Se cambiaron " + cambiadas + " fotos. Faltan más: volvé a ejecutar quitarLinkFotosDni.");
+      return;
+    }
+    const carpeta = pendientes.pop();
+    const sub = carpeta.getFolders();
+    while (sub.hasNext()) pendientes.push(sub.next());
+    const archivos = carpeta.getFiles();
+    while (archivos.hasNext()) {
+      const archivo = archivos.next();
+      if (archivo.getName().indexOf("DNI-") !== 0) continue;
+      if (archivo.getSharingAccess() === DriveApp.Access.PRIVATE) continue;
+      archivo.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE);
+      cambiadas++;
+    }
+  }
+  Logger.log("Listo. Se cambiaron " + cambiadas + " fotos del DNI a privadas.");
 }
 
 function respuestaJSON(obj) {
@@ -122,32 +178,6 @@ function renombrarPorId(fileId, nombreNuevo) {
     return { ok: true, url: archivo.getUrl(), id: archivo.getId() };
   } catch(err) {
     return { ok: false, error: err.message };
-  }
-}
-
-// Renombrado por nombre (formato anterior). Se mantiene por compatibilidad.
-function renombrarArchivo(torneoNombre, clubNombre, nombreActual, nombreNuevo) {
-  try {
-    const carpetaRaiz = obtenerOCrearCarpeta("App-Carnet", DriveApp.getRootFolder());
-    const carpetaTorneo = obtenerOCrearCarpeta(torneoNombre, carpetaRaiz);
-    const carpetaClub = obtenerOCrearCarpeta(clubNombre, carpetaTorneo);
-
-    const archivos = carpetaClub.getFilesByName(nombreActual);
-    if (!archivos.hasNext()) {
-      return respuestaJSON({ ok: false, error: "Archivo no encontrado: " + nombreActual });
-    }
-    const archivo = archivos.next();
-
-    const existentesNuevo = carpetaClub.getFilesByName(nombreNuevo);
-    if (existentesNuevo.hasNext()) {
-      existentesNuevo.next().setTrashed(true);
-    }
-
-    archivo.setName(nombreNuevo);
-
-    return respuestaJSON({ ok: true, url: archivo.getUrl(), id: archivo.getId() });
-  } catch(err) {
-    return respuestaJSON({ ok: false, error: err.message });
   }
 }
 

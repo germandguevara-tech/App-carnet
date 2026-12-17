@@ -337,7 +337,7 @@ function ModalEditarClub({ club, torneos, onClose }) {
       // El logo anterior va a la papelera de Drive (si es otro archivo)
       const idViejo = idDeUrlDrive(club.logoUrl);
       if (archivo && idViejo && idViejo !== idDeUrlDrive(updates.logoUrl)) {
-        await eliminarArchivosDeDrive([idViejo]);
+        await eliminarArchivosDeDrive([club.logoUrl]);
       }
       if (preview) URL.revokeObjectURL(preview);
       if (avisos.length > 0) {
@@ -370,7 +370,7 @@ function ModalEditarClub({ club, torneos, onClose }) {
       const snapU = await getDocs(query(collection(db, "Usuarios"), where("clubId", "==", club.uid)));
       await Promise.all(snapU.docs.map(d => updateDoc(d.ref, { activo: false })));
       await deleteDoc(doc(db, "clubes_carnet", club.id));
-      await eliminarArchivosDeDrive([idDeUrlDrive(club.logoUrl)]);
+      await eliminarArchivosDeDrive([club.logoUrl]);
       onClose();
     } catch(err) { setError("Error: " + err.message); }
     setLoading(false);
@@ -500,7 +500,7 @@ export default function Clubes() {
         cred = await crearCuenta(email, form.password);
       } catch (err) {
         // Si no se pudo crear la cuenta, el logo recién subido va a la papelera
-        await eliminarArchivosDeDrive([idDeUrlDrive(logoUrl)]);
+        await eliminarArchivosDeDrive([logoUrl]);
         throw err;
       }
       await setDoc(doc(db, "Usuarios", cred.user.uid), { usuario:form.usuario, email, Rol:"club", rol:"club", Nombre:form.nombre, uid:cred.user.uid, clubId:cred.user.uid, activo:true });

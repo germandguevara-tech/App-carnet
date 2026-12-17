@@ -2,8 +2,13 @@ const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { initializeApp } = require("firebase-admin/app");
 const { getAuth } = require("firebase-admin/auth");
 const { getFirestore, FieldValue } = require("firebase-admin/firestore");
+const { defineSecret } = require("firebase-functions/params");
 
 initializeApp();
+
+// Clave que comparte esta función con el script de Drive (Apps Script): el script solo
+// borra, renombra o entrega imágenes si la pide alguien que conoce la clave.
+const CLAVE_DRIVE = defineSecret("CLAVE_DRIVE");
 
 exports.cambiarPasswordUsuario = onCall(async (request) => {
   if (!request.auth) {
@@ -280,4 +285,113 @@ exports.enviarInscripcionPublica = onCall(async (request) => {
 
   await db.collection("jugadores_carnet").add({ ...datosJugador, creadoEn: new Date() });
   return { ok: true };
+});
+
+// =====================================================================
+// Operaciones de Drive. El script de Drive (Apps Script) solo borra, renombra
+// o entrega imágenes si se lo pide esta función con la clave secreta.
+// Esta función decide quién puede hacer qué:
+//   - admin: todo.
+//   - visualizador con permiso de ver DNI: ver las fotos del DNI de su torneo.
+//   - cualquiera (club, formularios públicos sin sesión): mandar a la papelera
+//     solo fotos que ya no usa ningún jugador ni ningún club (pendientes borrados,
+//     fotos reemplazadas, subidas que fallaron).
+// =====================================================================
+
+function idDeUrlDrive(url) {
+  if (!url || typeof url !== "string") return "";
+  return url.match(/\/d\/([a-zA-Z0-9_-]+)/)?.[1] || url.match(/[?&]id=([a-zA-Z0-9_-]+)/)?.[1] || "";
+}
+
+async function llamarScript(datos) {
+  const url = process.env.APPS_SCRIPT_URL;
+  if (!url) throw new HttpsError("failed-precondition", "Falta la dirección del script de Drive");
+  const resp = await fetch(url, { method: "POST", body: JSON.stringify({ ...datos, clave: CLAVE_DRIVE.value() }) });
+  const texto = await resp.text();
+  try { return JSON.parse(texto); } catch { throw new HttpsError("internal", "El script de Drive no respondió bien"); }
+}
+
+// Registro del usuario con sesión (Usuarios/{uid}), o null
+async function usuarioActual(db, request) {
+  if (!request.auth) return null;
+  const snap = await db.collection("Usuarios").doc(request.auth.uid).get();
+  if (!snap.exists) return null;
+  const u = snap.data();
+  if (u.activo === false) return null;
+  return { ...u, rol: String(u.rol || u.Rol || "").toLowerCase() };
+}
+
+// ¿Algún jugador o club usa este link?
+async function linkEnUso(db, url) {
+  const consultas = [
+    db.collection("jugadores_carnet").where("fotoCarnetUrl", "==", url).limit(1).get(),
+    db.collection("jugadores_carnet").where("fotoDniFrente", "==", url).limit(1).get(),
+    db.collection("jugadores_carnet").where("fotoDniDorso", "==", url).limit(1).get(),
+    db.collection("clubes_carnet").where("logoUrl", "==", url).limit(1).get(),
+  ];
+  return (await Promise.all(consultas)).some(s => !s.empty);
+}
+
+exports.operacionDrive = onCall({ secrets: [CLAVE_DRIVE] }, async (request) => {
+  const db = getFirestore();
+  const d = request.data || {};
+  const usuario = await usuarioActual(db, request);
+  const esAdmin = usuario?.rol === "admin";
+
+  // Mandar a la papelera. Recibe los links (no los IDs) para poder revisar si alguien los usa.
+  if (d.accion === "eliminar") {
+    const urls = (Array.isArray(d.urls) ? d.urls : []).filter(u => typeof u === "string" && u.length < 300).slice(0, 20);
+    const permitidos = [];
+    const rechazados = [];
+    for (const url of urls) {
+      const id = idDeUrlDrive(url);
+      if (!id) continue;
+      if (esAdmin || !(await linkEnUso(db, url))) permitidos.push(id);
+      else rechazados.push(id);
+    }
+    const r = permitidos.length ? await llamarScript({ action: "eliminar", fileIds: permitidos }) : { ok: true, eliminados: [] };
+    return { ...r, rechazados };
+  }
+
+  // Ver una foto del DNI de un jugador (las fotos del DNI no tienen link público)
+  if (d.accion === "verFotoJugador") {
+    if (!usuario) throw new HttpsError("unauthenticated", "Tenés que iniciar sesión");
+    const campo = ["fotoDniFrente", "fotoDniDorso", "fotoCarnetUrl"].includes(d.campo) ? d.campo : null;
+    if (!campo || !d.jugadorId) throw new HttpsError("invalid-argument", "Datos inválidos");
+    const snap = await db.collection("jugadores_carnet").doc(String(d.jugadorId)).get();
+    if (!snap.exists) throw new HttpsError("not-found", "No existe el jugador");
+    const j = snap.data();
+    const puede = esAdmin || (
+      // Igual que el panel del visualizador: verDni vale salvo que sea false,
+      // y una lista de estados vacía significa "todos los estados"
+      usuario.rol === "visualizador" && usuario.verDni !== false && j.torneoId === usuario.torneoId &&
+      (!Array.isArray(usuario.estadosVisibles) || usuario.estadosVisibles.length === 0 || usuario.estadosVisibles.includes(j.estado))
+    );
+    if (!puede) throw new HttpsError("permission-denied", "No tenés permiso para ver esta foto");
+    const id = idDeUrlDrive(j[campo]);
+    if (!id) return { ok: false, error: "El jugador no tiene esa foto" };
+    const r = await llamarScript({ action: "obtenerImagenBase64", fileId: id });
+    if (r.error) return { ok: false, error: r.error };
+    return { ok: true, base64: r.base64, mimeType: r.mimeType };
+  }
+
+  // El resto es solo para el admin
+  if (!esAdmin) throw new HttpsError("permission-denied", "Solo el administrador puede hacer esto");
+
+  if (d.accion === "imagenPorId") {
+    const r = await llamarScript({ action: "obtenerImagenBase64", fileId: String(d.fileId || "") });
+    return r.error ? { ok: false, error: r.error } : { ok: true, base64: r.base64, mimeType: r.mimeType };
+  }
+  if (d.accion === "renombrarPorId") {
+    return llamarScript({ action: "renombrarPorId", fileId: String(d.fileId || ""), nombreNuevo: String(d.nombreNuevo || "") });
+  }
+  if (d.accion === "renombrarCarpeta") {
+    return llamarScript({
+      action: "renombrarCarpeta",
+      torneoNombre: String(d.torneoNombre || ""),
+      nombreActual: String(d.nombreActual || ""),
+      nombreNuevo: String(d.nombreNuevo || ""),
+    });
+  }
+  throw new HttpsError("invalid-argument", "Acción desconocida");
 });

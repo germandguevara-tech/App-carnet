@@ -2,8 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { db } from "../../firebase";
 import { collection, getDocs, query, where } from "firebase/firestore";
 import { generarReporteHTML } from "../../utils/reporteHTML";
-
-const APPS_SCRIPT_URL = import.meta.env.VITE_APPS_SCRIPT_URL;
+import { imagenDriveComoDataUrl } from "../../utils/drive";
 
 function extraerFileId(url) {
   if (!url) return null;
@@ -18,13 +17,7 @@ async function cargarLogoBase64(logoUrl) {
   const fileId = extraerFileId(logoUrl);
   if (!fileId) return null;
   try {
-    const resp = await fetch(APPS_SCRIPT_URL, {
-      method: "POST",
-      body: JSON.stringify({ action: "obtenerImagenBase64", fileId }),
-    });
-    const data = await resp.json();
-    if (data.error) { console.error("Logo proxy error:", data.error); return null; }
-    return `data:${data.mimeType};base64,${data.base64}`;
+    return await imagenDriveComoDataUrl(fileId);
   } catch (err) {
     console.error("cargarLogoBase64 error:", err);
     return null;

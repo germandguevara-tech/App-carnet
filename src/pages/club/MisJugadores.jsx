@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { db } from "../../firebase";
 import { collection, getDocs, query, where, doc, getDoc, updateDoc, deleteDoc, limit } from "firebase/firestore";
-import { urlVisualizacion, idDeUrlDrive, eliminarArchivosDeDrive } from "../../utils/drive";
+import { urlVisualizacion, eliminarArchivosDeDrive } from "../../utils/drive";
 import { verificarReactivacion } from "../../utils/inscripcion";
 import { ordenarNombresCategorias } from "../../utils/categorias";
 
@@ -113,7 +113,7 @@ export default function MisJugadores({ userData, clubData, onVolver, onReinscrib
       const libres = [];
       for (const [campo, url] of fotos) {
         const otros = await getDocs(query(collection(db, "jugadores_carnet"), where(campo, "==", url), limit(1)));
-        if (otros.empty) libres.push(idDeUrlDrive(url));
+        if (otros.empty) libres.push(url);
       }
       await eliminarArchivosDeDrive(libres);
       await cargarJugadores(inscripcionActiva);

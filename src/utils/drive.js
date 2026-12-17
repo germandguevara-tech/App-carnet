@@ -1,13 +1,21 @@
+import { functions } from "../firebase";
+import { httpsCallable } from "firebase/functions";
+
 const APPS_SCRIPT_URL = import.meta.env.VITE_APPS_SCRIPT_URL;
 
+// Borrar, renombrar y ver fotos privadas pasan por la función operacionDrive,
+// que revisa quién lo pide y recién ahí se lo pide al script de Drive.
+const operacionDrive = httpsCallable(functions, "operacionDrive");
+
 // Accepts a dataURL string (from ImageCropper) or a File/Blob object.
-export async function subirFotoADrive({ archivo, nombreArchivo, torneoNombre, clubNombre }) {
+// privado: el archivo queda sin link público (fotos del DNI).
+export async function subirFotoADrive({ archivo, nombreArchivo, torneoNombre, clubNombre, privado = false }) {
   if (typeof archivo === "string") {
     const [header, base64] = archivo.split(",");
     const mimeType = header.match(/data:([^;]+)/)?.[1] || "image/jpeg";
     const response = await fetch(APPS_SCRIPT_URL, {
       method: "POST",
-      body: JSON.stringify({ torneoNombre, clubNombre, nombreArchivo, base64, mimeType })
+      body: JSON.stringify({ torneoNombre, clubNombre, nombreArchivo, base64, mimeType, privado })
     });
     const data = await response.json();
     if (data.ok) return { url: data.url, id: data.id };
@@ -21,7 +29,7 @@ export async function subirFotoADrive({ archivo, nombreArchivo, torneoNombre, cl
         const mimeType = archivo.type;
         const response = await fetch(APPS_SCRIPT_URL, {
           method: "POST",
-          body: JSON.stringify({ torneoNombre, clubNombre, nombreArchivo, base64, mimeType })
+          body: JSON.stringify({ torneoNombre, clubNombre, nombreArchivo, base64, mimeType, privado })
         });
         const data = await response.json();
         if (data.ok) resolve({ url: data.url, id: data.id });
@@ -32,53 +40,66 @@ export async function subirFotoADrive({ archivo, nombreArchivo, torneoNombre, cl
   });
 }
 
-export async function renombrarArchivoEnDrive({ torneoNombre, clubNombre, nombreActual, nombreNuevo }) {
-  if (nombreActual === nombreNuevo) return { ok: true };
-  const response = await fetch(APPS_SCRIPT_URL, {
-    method: "POST",
-    body: JSON.stringify({ action: "renombrar", torneoNombre, clubNombre, nombreActual, nombreNuevo })
-  });
-  return response.json();
-}
-
 // ID de un archivo de Drive a partir de su link (…/d/ID/… o …?id=ID)
 export function idDeUrlDrive(url) {
   if (!url) return "";
   return url.match(/\/d\/([a-zA-Z0-9_-]+)/)?.[1] || url.match(/[?&]id=([a-zA-Z0-9_-]+)/)?.[1] || "";
 }
 
-// Manda a la papelera de Drive los archivos indicados (por ID). No interrumpe si falla.
-export async function eliminarArchivosDeDrive(ids) {
-  const lista = (ids || []).filter(Boolean);
+// Manda a la papelera de Drive los archivos indicados por su link. No interrumpe si falla.
+// El admin puede borrar cualquier foto; el resto, solo fotos que ya no usa ningún jugador.
+export async function eliminarArchivosDeDrive(urls) {
+  const lista = (urls || []).filter(Boolean);
   if (lista.length === 0) return;
   try {
-    await fetch(APPS_SCRIPT_URL, { method: "POST", body: JSON.stringify({ action: "eliminar", fileIds: lista }) });
+    await operacionDrive({ accion: "eliminar", urls: lista });
   } catch (err) {
     console.error("No se pudieron eliminar archivos de Drive:", err);
   }
 }
 
-// Renombra una carpeta de App-Carnet. Devuelve { ok, error, sinCarpeta }.
+// Renombra una carpeta de App-Carnet (solo admin). Devuelve { ok, error, sinCarpeta }.
 // Sin torneoNombre: carpeta de torneo. Con torneoNombre: carpeta de club dentro de ese torneo.
 export async function renombrarCarpetaEnDrive({ torneoNombre = "", nombreActual, nombreNuevo }) {
   try {
-    const response = await fetch(APPS_SCRIPT_URL, {
-      method: "POST",
-      body: JSON.stringify({ action: "renombrarCarpeta", torneoNombre, nombreActual, nombreNuevo })
-    });
-    return await response.json();
+    const { data } = await operacionDrive({ accion: "renombrarCarpeta", torneoNombre, nombreActual, nombreNuevo });
+    return data;
   } catch (err) {
     return { ok: false, error: err.message };
   }
 }
 
-// Renombra un archivo de Drive por su ID. Devuelve { ok, error }.
+// Renombra un archivo de Drive por su ID (solo admin). Devuelve { ok, error }.
 export async function renombrarArchivoPorId(fileId, nombreNuevo) {
-  const response = await fetch(APPS_SCRIPT_URL, {
-    method: "POST",
-    body: JSON.stringify({ action: "renombrarPorId", fileId, nombreNuevo })
-  });
-  return response.json();
+  try {
+    const { data } = await operacionDrive({ accion: "renombrarPorId", fileId, nombreNuevo });
+    return data;
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+}
+
+// Imagen de un archivo por su ID, como data URL (solo admin; la usa el reporte para el logo).
+export async function imagenDriveComoDataUrl(fileId) {
+  const { data } = await operacionDrive({ accion: "imagenPorId", fileId });
+  if (!data.ok) throw new Error(data.error);
+  return `data:${data.mimeType};base64,${data.base64}`;
+}
+
+// Foto de un jugador sin link público (fotos del DNI), como data URL.
+// Se guarda en memoria para no pedirla dos veces en la misma sesión.
+const cacheFotos = new Map();
+export function fotoJugadorComoDataUrl(jugadorId, campo) {
+  const clave = `${jugadorId}/${campo}`;
+  if (!cacheFotos.has(clave)) {
+    const promesa = operacionDrive({ accion: "verFotoJugador", jugadorId, campo }).then(({ data }) => {
+      if (!data.ok) throw new Error(data.error);
+      return `data:${data.mimeType};base64,${data.base64}`;
+    });
+    promesa.catch(() => cacheFotos.delete(clave));
+    cacheFotos.set(clave, promesa);
+  }
+  return cacheFotos.get(clave);
 }
 
 // Nombres de los 3 archivos de un jugador en el formato actual
@@ -108,7 +129,8 @@ export async function subirFotosJugador({ fotos, apellido, nombre, dni, categori
   const urls = { carnet: "", dniFrente: "", dniDorso: "" };
   const subir = async clave => {
     if (!fotos[clave]) return;
-    const r = await subirFotoADrive({ archivo: fotos[clave], nombreArchivo: nombresArchivos[clave], torneoNombre, clubNombre });
+    // Las fotos del DNI quedan sin link público
+    const r = await subirFotoADrive({ archivo: fotos[clave], nombreArchivo: nombresArchivos[clave], torneoNombre, clubNombre, privado: clave !== "carnet" });
     urls[clave] = r.url;
   };
   try {
@@ -122,7 +144,7 @@ export async function subirFotosJugador({ fotos, apellido, nombre, dni, categori
     const fallo = resultados.find(r => r.status === "rejected");
     if (fallo) throw fallo.reason;
   } catch (err) {
-    await eliminarArchivosDeDrive(Object.values(urls).map(idDeUrlDrive));
+    await eliminarArchivosDeDrive(Object.values(urls));
     throw err;
   }
   return { urls, nombresArchivos };
@@ -136,10 +158,9 @@ export async function subirFotosJugador({ fotos, apellido, nombre, dni, categori
 export async function limpiarFotosViejas(viejo, urlsNuevas) {
   if (!viejo || viejo.carpetaDrive) return;
   const nuevas = urlsNuevas.map(idDeUrlDrive);
-  const ids = [viejo.fotoCarnetUrl, viejo.fotoDniFrente, viejo.fotoDniDorso]
-    .map(idDeUrlDrive)
-    .filter(id => id && !nuevas.includes(id));
-  await eliminarArchivosDeDrive(ids);
+  const viejas = [viejo.fotoCarnetUrl, viejo.fotoDniFrente, viejo.fotoDniDorso]
+    .filter(url => idDeUrlDrive(url) && !nuevas.includes(idDeUrlDrive(url)));
+  await eliminarArchivosDeDrive(viejas);
 }
 
 // Carpeta de Drive donde están las fotos del jugador: { torneoNombre, clubNombre }.

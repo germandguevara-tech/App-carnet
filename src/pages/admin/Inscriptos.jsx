@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { db } from "../../firebase";
 import { collection, getDocs, doc, getDoc, updateDoc, deleteDoc, query, where, limit, writeBatch } from "firebase/firestore";
+import FotoPrivada from "../../components/FotoPrivada";
 import { urlVisualizacion, renombrarArchivoPorId, carpetaDriveDe, idDeUrlDrive, nombresArchivosGuardados, nombresArchivosJugador, eliminarArchivosDeDrive } from "../../utils/drive";
 import { descargarExcel } from "../../utils/excel";
 import { normalizarTexto, normalizarDNI } from "../../utils/texto";
@@ -275,7 +276,7 @@ export default function Inscriptos() {
       const libres = [];
       for (const [campo, url] of fotos) {
         const otros = await getDocs(query(collection(db, "jugadores_carnet"), where(campo, "==", url), limit(1)));
-        if (otros.empty) libres.push(idDeUrlDrive(url));
+        if (otros.empty) libres.push(url);
       }
       await eliminarArchivosDeDrive(libres);
     } catch (err) {
@@ -683,20 +684,18 @@ export default function Inscriptos() {
 
                 <div style={{ display:"flex", flexDirection:"column", gap:8 }}>
                   <div style={{ fontSize:11, color:"#8a9eaa", fontWeight:600, textTransform:"uppercase" }}>Foto DNI frente</div>
-                  <div style={{ width:254, height:160, borderRadius:8, overflow:"hidden", background:"#f5f0e8", display:"flex", alignItems:"center", justifyContent:"center", border:"1px solid #ede5d5", cursor:"pointer" }}
-                    onClick={() => jugadorSeleccionado.fotoDniFrente && window.open(jugadorSeleccionado.fotoDniFrente, "_blank")}>
+                  <div style={{ width:254, height:160, borderRadius:8, overflow:"hidden", background:"#f5f0e8", display:"flex", alignItems:"center", justifyContent:"center", border:"1px solid #ede5d5" }}>
                     {jugadorSeleccionado.fotoDniFrente ? (
-                      <img src={urlVisualizacion(jugadorSeleccionado.fotoDniFrente, 800)} style={{ width:"100%", height:"100%", objectFit:"contain" }} />
+                      <FotoPrivada jugadorId={jugadorSeleccionado.id} campo="fotoDniFrente" alt="DNI frente" style={{ width:"100%", height:"100%", objectFit:"contain" }} />
                     ) : <span style={{ fontSize:24, color:"#8a9eaa" }}>Sin foto</span>}
                   </div>
                 </div>
 
                 <div style={{ display:"flex", flexDirection:"column", gap:8 }}>
                   <div style={{ fontSize:11, color:"#8a9eaa", fontWeight:600, textTransform:"uppercase" }}>Foto DNI dorso</div>
-                  <div style={{ width:254, height:160, borderRadius:8, overflow:"hidden", background:"#f5f0e8", display:"flex", alignItems:"center", justifyContent:"center", border:"1px solid #ede5d5", cursor:"pointer" }}
-                    onClick={() => jugadorSeleccionado.fotoDniDorso && window.open(jugadorSeleccionado.fotoDniDorso, "_blank")}>
+                  <div style={{ width:254, height:160, borderRadius:8, overflow:"hidden", background:"#f5f0e8", display:"flex", alignItems:"center", justifyContent:"center", border:"1px solid #ede5d5" }}>
                     {jugadorSeleccionado.fotoDniDorso ? (
-                      <img src={urlVisualizacion(jugadorSeleccionado.fotoDniDorso, 800)} style={{ width:"100%", height:"100%", objectFit:"contain" }} />
+                      <FotoPrivada jugadorId={jugadorSeleccionado.id} campo="fotoDniDorso" alt="DNI dorso" style={{ width:"100%", height:"100%", objectFit:"contain" }} />
                     ) : <span style={{ fontSize:24, color:"#8a9eaa" }}>Sin foto</span>}
                   </div>
                 </div>

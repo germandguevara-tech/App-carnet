@@ -16,6 +16,7 @@ function useIsMobile() {
   return isMobile;
 }
 import { urlVisualizacion } from "../../utils/drive";
+import FotoPrivada from "../../components/FotoPrivada";
 import CarnetViz from "./CarnetViz";
 
 const ESTADO_INFO = {
@@ -276,13 +277,13 @@ function ModalJugador({ jugador, clubNombre, verDni, onClose }) {
                 {jugador.fotoDniFrente && (
                   <div>
                     <div style={{ fontSize:11, color:"#4a6070", marginBottom:4 }}>Frente</div>
-                    <img src={urlVisualizacion(jugador.fotoDniFrente, 400)} alt="DNI frente" style={{ width:"100%", aspectRatio:"85.6/54", objectFit:"cover", borderRadius:8, border:"1px solid #ede5d5", display:"block" }} />
+                    <FotoPrivada jugadorId={jugador.id} campo="fotoDniFrente" alt="DNI frente" style={{ width:"100%", aspectRatio:"85.6/54", objectFit:"cover", borderRadius:8, border:"1px solid #ede5d5", display:"block" }} />
                   </div>
                 )}
                 {jugador.fotoDniDorso && (
                   <div>
                     <div style={{ fontSize:11, color:"#4a6070", marginBottom:4 }}>Dorso</div>
-                    <img src={urlVisualizacion(jugador.fotoDniDorso, 400)} alt="DNI dorso" style={{ width:"100%", aspectRatio:"85.6/54", objectFit:"cover", borderRadius:8, border:"1px solid #ede5d5", display:"block" }} />
+                    <FotoPrivada jugadorId={jugador.id} campo="fotoDniDorso" alt="DNI dorso" style={{ width:"100%", aspectRatio:"85.6/54", objectFit:"cover", borderRadius:8, border:"1px solid #ede5d5", display:"block" }} />
                   </div>
                 )}
               </div>
