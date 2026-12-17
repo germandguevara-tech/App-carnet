@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { db } from "../../firebase";
-import { collection, getDocs, doc, getDoc, updateDoc, deleteDoc, query, orderBy } from "firebase/firestore";
-import { urlVisualizacion, renombrarArchivoPorId, carpetaDriveDe, idDeUrlDrive, nombresArchivosGuardados, nombresArchivosJugador } from "../../utils/drive";
+import { collection, getDocs, doc, getDoc, updateDoc, deleteDoc, query, where, limit, writeBatch } from "firebase/firestore";
+import { urlVisualizacion, renombrarArchivoPorId, carpetaDriveDe, idDeUrlDrive, nombresArchivosGuardados, nombresArchivosJugador, eliminarArchivosDeDrive } from "../../utils/drive";
 import { descargarExcel } from "../../utils/excel";
 import { normalizarTexto, normalizarDNI } from "../../utils/texto";
 import ModalReporte from "./ModalReporte";
@@ -16,8 +16,30 @@ const s = {
   btnSm: (color) => ({ background:color, color:"white", border:"none", borderRadius:6, padding:"5px 12px", fontSize:12, fontWeight:600, cursor:"pointer", whiteSpace:"nowrap" }),
 };
 
-const ESTADO_COLORES = { pendiente:"#c9a84c", habilitado:"#1a6e4a", rechazado:"#c0392b", baja_solicitada:"#8a9eaa", inactivo:"#444" };
-const ESTADO_BG = { pendiente:"#fff8e1", habilitado:"#e8f5ee", rechazado:"#fdecea", baja_solicitada:"#f5f0e8", inactivo:"#f0f0f0" };
+const ESTADO_COLORES = { pendiente:"#c9a84c", habilitado:"#1a6e4a", rechazado:"#c0392b", baja_solicitada:"#8a9eaa", inactivo:"#444", reactivacion_solicitada:"#2563eb" };
+const ESTADO_BG = { pendiente:"#fff8e1", habilitado:"#e8f5ee", rechazado:"#fdecea", baja_solicitada:"#f5f0e8", inactivo:"#f0f0f0", reactivacion_solicitada:"#e8f0fe" };
+const ESTADO_LABEL = { pendiente:"Pendiente", habilitado:"Habilitado", rechazado:"Rechazado", baja_solicitada:"Baja solicitada", inactivo:"Inactivo", reactivacion_solicitada:"Reactivación" };
+
+// Opciones del filtro de estado (la cantidad se agrega al mostrarlas)
+const OPCIONES_ESTADO = [
+  ["", "Todos"],
+  ["pendiente", "Pendiente"],
+  ["habilitado", "Habilitado"],
+  ["rechazado", "Rechazado"],
+  ["baja_solicitada", "Baja solicitada"],
+  ["inactivo", "Inactivo"],
+  ["reactivacion_solicitada", "Reactivación"],
+  ["duplicado_entre_clubes", "⚠️ Duplicado entre clubes"],
+  ["fuera_de_categoria", "⚠️ Fuera de categoría"],
+];
+
+function EtiquetaEstado({ estado, grande }) {
+  return (
+    <span style={{ background: ESTADO_BG[estado] || "#f0f0f0", color: ESTADO_COLORES[estado] || "#444", borderRadius:6, padding: grande ? "3px 10px" : "2px 8px", fontSize:11, fontWeight:600, whiteSpace:"nowrap" }}>
+      {ESTADO_LABEL[estado] || estado}
+    </span>
+  );
+}
 
 const MOTIVOS_RECHAZO = [
   "Foto carnet no coincide con el documento",
@@ -80,6 +102,8 @@ export default function Inscriptos() {
   const [seleccionados, setSeleccionados] = useState([]);
   const [pagina, setPagina] = useState(1);
   const [mostrarReporte, setMostrarReporte] = useState(false);
+  const [conteos, setConteos] = useState({});
+  const [habilitandoVarios, setHabilitandoVarios] = useState(false);
   const PORPAGINA = 20;
 
   useEffect(() => { cargarFiltros(); }, []);
@@ -87,25 +111,41 @@ export default function Inscriptos() {
   useEffect(() => { setSeleccionados([]); }, [torneoFiltro, clubFiltro, estadoFiltro, categoriaFiltro]);
   useEffect(() => { setClubFiltro(""); }, [torneoFiltro]);
 
+  // Escape cierra la ventana del jugador
+  useEffect(() => {
+    if (!jugadorSeleccionado) return;
+    const handler = e => { if (e.key === "Escape" && !eliminando) cerrarDetalle(); };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [jugadorSeleccionado, eliminando]);
+
   async function cargarFiltros() {
-    const snapT = await getDocs(collection(db, "torneos_carnet"));
+    // Se carga todo antes de elegir el torneo: así la primera carga de jugadores
+    // ya tiene las categorías (para marcar "fuera de categoría") y los clubes.
+    const [snapT, snapC, snapCats] = await Promise.all([
+      getDocs(collection(db, "torneos_carnet")),
+      getDocs(collection(db, "clubes_carnet")),
+      getDocs(collection(db, "categorias_carnet")),
+    ]);
     const listaTorneos = snapT.docs.map(d => ({ id:d.id, ...d.data() }));
     setTorneos(listaTorneos);
+    setClubes(snapC.docs.map(d => ({ id:d.id, ...d.data() })));
+    setTodasCategorias(snapCats.docs.map(d => ({ id:d.id, ...d.data() })));
     const activo = listaTorneos.find(t => t.estado === "activo");
     if (activo) setTorneoFiltro(activo.id);
     else if (listaTorneos.length > 0) setTorneoFiltro(listaTorneos[0].id);
-    const snapC = await getDocs(collection(db, "clubes_carnet"));
-    setClubes(snapC.docs.map(d => ({ id:d.id, ...d.data() })));
-    const snapCats = await getDocs(collection(db, "categorias_carnet"));
-    setTodasCategorias(snapCats.docs.map(d => ({ id:d.id, ...d.data() })));
+  }
+
+  // Solo los jugadores del torneo elegido (no todos los de todos los torneos)
+  async function traerJugadoresDelTorneo() {
+    const snap = await getDocs(query(collection(db, "jugadores_carnet"), where("torneoId", "==", torneoFiltro)));
+    return snap.docs.map(d => ({ id:d.id, ...d.data() }));
   }
 
   async function cargarJugadores() {
     setLoading(true);
-    const snap = await getDocs(query(collection(db, "jugadores_carnet"), orderBy("creadoEn", "desc")));
-    let lista = snap.docs.map(d => ({ id:d.id, ...d.data() }));
-
-    const listaTorneo = lista.filter(j => j.torneoId === torneoFiltro);
+    const listaTorneo = await traerJugadoresDelTorneo();
+    let lista;
     const cats = [...new Set(listaTorneo.map(j => j.categoria).filter(Boolean))].sort();
     setCategorias(cats);
 
@@ -134,14 +174,19 @@ export default function Inscriptos() {
     }
     setFueraCategoriaIds(fueraCat);
 
-    // Detección de duplicados: mismo DNI, distinto club, ignorando inactivos
+    // Detección de duplicados: mismo DNI en distintos clubes. No cuenta inactivos ni
+    // rechazados, ni directivos (pueden estar en varios clubes), y no aplica si el
+    // torneo permite inscribir al mismo jugador en distintos clubes.
     const dniCount = {};
-    listaTorneo.forEach(j => {
-      if (j.estado !== "inactivo") {
-        if (!dniCount[j.dni]) dniCount[j.dni] = [];
-        dniCount[j.dni].push(j.clubId);
-      }
-    });
+    const esDirectivo = nombre => todasCategorias.find(c => c.nombre === nombre)?.tipo === "directivo";
+    if (torneoActual?.permitirVariosClubes !== true) {
+      listaTorneo.forEach(j => {
+        if (!["inactivo", "rechazado"].includes(j.estado) && !esDirectivo(j.categoria)) {
+          if (!dniCount[j.dni]) dniCount[j.dni] = [];
+          dniCount[j.dni].push(j.clubId);
+        }
+      });
+    }
     const dupInfo = {};
     Object.entries(dniCount).forEach(([dni, clubIds]) => {
       const unicos = [...new Set(clubIds)];
@@ -149,6 +194,16 @@ export default function Inscriptos() {
     });
     setDuplicados(Object.keys(dupInfo));
     setDuplicadosInfo(dupInfo);
+
+    // Cantidad por estado (con el club y la categoría elegidos), para mostrar en el filtro
+    const base = listaTorneo
+      .filter(j => !clubFiltro || j.clubId === clubFiltro)
+      .filter(j => !categoriaFiltro || j.categoria === categoriaFiltro);
+    const cont = { "": base.length };
+    base.forEach(j => { cont[j.estado] = (cont[j.estado] || 0) + 1; });
+    cont.duplicado_entre_clubes = base.filter(j => dupInfo[j.dni]).length;
+    cont.fuera_de_categoria = base.filter(j => fueraCat.includes(j.id)).length;
+    setConteos(cont);
 
     lista = listaTorneo.slice();
     if (estadoFiltro === "duplicado_entre_clubes") {
@@ -214,11 +269,30 @@ export default function Inscriptos() {
 
   async function eliminarJugador() {
     setEliminando(true);
-    await deleteDoc(doc(db, "jugadores_carnet", jugadorSeleccionado.id));
+    const j = jugadorSeleccionado;
+    try {
+      await deleteDoc(doc(db, "jugadores_carnet", j.id));
+      // Las fotos van a la papelera de Drive, salvo que otro registro las use
+      // (los jugadores pasados con "Nueva edición" comparten las fotos con la edición anterior)
+      const fotos = [["fotoCarnetUrl", j.fotoCarnetUrl], ["fotoDniFrente", j.fotoDniFrente], ["fotoDniDorso", j.fotoDniDorso]].filter(([, url]) => url);
+      const libres = [];
+      for (const [campo, url] of fotos) {
+        const otros = await getDocs(query(collection(db, "jugadores_carnet"), where(campo, "==", url), limit(1)));
+        if (otros.empty) libres.push(idDeUrlDrive(url));
+      }
+      await eliminarArchivosDeDrive(libres);
+    } catch (err) {
+      alert("Error al eliminar: " + err.message);
+    }
     setEliminando(false);
-    setConfirmandoEliminar(false);
-    setJugadorSeleccionado(null);
+    cerrarDetalle();
     await cargarJugadores();
+  }
+
+  function cerrarDetalle() {
+    setJugadorSeleccionado(null);
+    setConfirmandoEliminar(false);
+    setEditando(false);
   }
 
   async function guardarEdicion() {
@@ -228,6 +302,16 @@ export default function Inscriptos() {
     const categoria = datosEdit.categoria;
 
     const j = jugadorSeleccionado;
+    if (!apellido || !nombre || !dni || !datosEdit.fechaNacimiento || !categoria) {
+      alert("Completá todos los datos antes de guardar.");
+      return;
+    }
+    // Si cambia el DNI o la categoría, se revisan las reglas del torneo (otro club, pases, cupo)
+    if (dni !== j.dni || categoria !== j.categoria) {
+      const torneo = torneos.find(t => t.id === j.torneoId);
+      const errores = await verificarReglas({ dni, torneo, torneoId: j.torneoId, clubId: j.clubId, categorias: todasCategorias, categoriaNombre: categoria, excluirId: j.id });
+      if (errores.length > 0 && !confirm(`• ${errores.join("\n• ")}\n\n¿Guardar igual?`)) return;
+    }
     const { torneoNombre, clubNombre } = carpetaDriveDe(j, torneos, clubes);
     const fallos = [];
     // Se renombra cada archivo por su ID (no depende del nombre actual ni de la carpeta)
@@ -273,6 +357,28 @@ export default function Inscriptos() {
     }
   }
 
+  // Habilita de una vez a los seleccionados que están pendientes
+  async function habilitarSeleccionados() {
+    const pendientes = jugadores.filter(j => seleccionados.includes(j.id) && j.estado === "pendiente");
+    if (pendientes.length === 0) return;
+    const otros = seleccionados.length - pendientes.length;
+    if (!confirm(`¿Habilitar ${pendientes.length} jugador${pendientes.length === 1 ? "" : "es"} pendiente${pendientes.length === 1 ? "" : "s"}?` +
+      (otros > 0 ? `\n\n(${otros} seleccionado${otros === 1 ? "" : "s"} no está${otros === 1 ? "" : "n"} pendiente${otros === 1 ? "" : "s"} y no cambia${otros === 1 ? "" : "n"}.)` : ""))) return;
+    setHabilitandoVarios(true);
+    try {
+      for (let i = 0; i < pendientes.length; i += 400) {
+        const batch = writeBatch(db);
+        pendientes.slice(i, i + 400).forEach(j => batch.update(doc(db, "jugadores_carnet", j.id), { estado:"habilitado", motivoRechazo:"", revisadoEn: new Date() }));
+        await batch.commit();
+      }
+      setSeleccionados([]);
+      await cargarJugadores();
+    } catch (err) {
+      alert("Error al habilitar: " + err.message);
+    }
+    setHabilitandoVarios(false);
+  }
+
   function toggleSeleccion(id) {
     setSeleccionados(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
   }
@@ -288,9 +394,7 @@ export default function Inscriptos() {
   async function handleDescargarExcel() {
     const configSnap = await getDoc(doc(db, "config_carnet", "general"));
     const rutaBase = configSnap.exists() ? configSnap.data().rutaBase : "";
-    const snap = await getDocs(query(collection(db, "jugadores_carnet"), orderBy("creadoEn", "desc")));
-    let lista = snap.docs.map(d => ({ id:d.id, ...d.data() }));
-    if (torneoFiltro) lista = lista.filter(j => j.torneoId === torneoFiltro);
+    let lista = await traerJugadoresDelTorneo();
     if (estadoFiltro === "duplicado_entre_clubes") {
       lista = lista.filter(j => duplicados.includes(j.dni));
     } else if (estadoFiltro === "fuera_de_categoria") {
@@ -302,6 +406,7 @@ export default function Inscriptos() {
     }
     if (categoriaFiltro) lista = lista.filter(j => j.categoria === categoriaFiltro);
     if (seleccionados.length > 0) lista = lista.filter(j => seleccionados.includes(j.id));
+    lista = lista.sort((a, b) => compararJugadores(a, b, sortBy, sortDir));
     const listaConNombres = lista.map(j => {
       const clubNombre = (clubes.find(c => c.uid === j.clubId)?.nombre || "").trim();
       const torneoNombre = (torneos.find(t => t.id === j.torneoId)?.nombre || "").trim();
@@ -322,17 +427,11 @@ export default function Inscriptos() {
   const totalPaginas = Math.ceil(jugadores.length / PORPAGINA);
 
   // ─── Filtros selects (compartido mobile/desktop) ─────────────────────────────
-  const selectEstado = (
-    <select style={s.select} value={estadoFiltro} onChange={e => setEstadoFiltro(e.target.value)}>
-      <option value="">Todos</option>
-      <option value="pendiente">Pendiente</option>
-      <option value="habilitado">Habilitado</option>
-      <option value="rechazado">Rechazado</option>
-      <option value="baja_solicitada">Baja solicitada</option>
-      <option value="inactivo">Inactivo</option>
-      <option value="reactivacion_solicitada">Reactivación</option>
-      <option value="duplicado_entre_clubes">⚠️ Duplicado entre clubes</option>
-      <option value="fuera_de_categoria">⚠️ Fuera de categoría</option>
+  const selectEstado = estilo => (
+    <select style={estilo} value={estadoFiltro} onChange={e => setEstadoFiltro(e.target.value)}>
+      {OPCIONES_ESTADO.map(([valor, texto]) => (
+        <option key={valor} value={valor}>{texto} ({conteos[valor] || 0})</option>
+      ))}
     </select>
   );
 
@@ -352,6 +451,14 @@ export default function Inscriptos() {
           {seleccionados.length > 0 && (
             <span style={{ fontSize:13, color:"#8a9eaa" }}>{seleccionados.length} sel.</span>
           )}
+          {(() => {
+            const cant = jugadores.filter(j => seleccionados.includes(j.id) && j.estado === "pendiente").length;
+            return cant > 0 && (
+              <button style={{ ...s.btn, background:"#1a6e4a", opacity: habilitandoVarios ? 0.7 : 1 }} onClick={habilitarSeleccionados} disabled={habilitandoVarios}>
+                {habilitandoVarios ? "Habilitando..." : `✓ Habilitar (${cant})`}
+              </button>
+            );
+          })()}
           <button style={{ ...s.btn, background:"#8a9eaa" }} onClick={seleccionarTodos}>
             {seleccionados.length === jugadores.length && jugadores.length > 0 ? "✗ Todos" : "✓ Todos"}
           </button>
@@ -382,7 +489,7 @@ export default function Inscriptos() {
             <option value="">Todos los clubes</option>
             {clubesDelTorneo.map(c => <option key={c.id} value={c.uid}>{c.nombre}</option>)}
           </select>
-          {selectEstado}
+          {selectEstado(s.select)}
           <select style={s.select} value={categoriaFiltro} onChange={e => setCategoriaFiltro(e.target.value)}>
             <option value="">Todas las cat.</option>
             {categorias.map(c => <option key={c} value={c}>{c}</option>)}
@@ -411,17 +518,7 @@ export default function Inscriptos() {
             <option value="">Todos los clubes</option>
             {clubesDelTorneo.map(c => <option key={c.id} value={c.uid}>{c.nombre}</option>)}
           </select>
-          <select style={{ ...s.select, flex:1, minWidth:110 }} value={estadoFiltro} onChange={e => setEstadoFiltro(e.target.value)}>
-            <option value="">Todos</option>
-            <option value="pendiente">Pendiente</option>
-            <option value="habilitado">Habilitado</option>
-            <option value="rechazado">Rechazado</option>
-            <option value="baja_solicitada">Baja solicitada</option>
-            <option value="inactivo">Inactivo</option>
-            <option value="reactivacion_solicitada">Reactivación</option>
-            <option value="duplicado_entre_clubes">⚠️ Duplicado entre clubes</option>
-            <option value="fuera_de_categoria">⚠️ Fuera de categoría</option>
-          </select>
+          {selectEstado({ ...s.select, flex:1, minWidth:150 })}
           <select style={{ ...s.select, flex:1, minWidth:110 }} value={categoriaFiltro} onChange={e => setCategoriaFiltro(e.target.value)}>
             <option value="">Todas las cat.</option>
             {categorias.map(c => <option key={c} value={c}>{c}</option>)}
@@ -470,9 +567,7 @@ export default function Inscriptos() {
                 {j.categoria && <span style={{ fontSize:12, color:"#4a6070" }}>{j.categoria}</span>}
                 {j.categoria && <span style={{ fontSize:12, color:"#ced4da" }}>·</span>}
                 <span style={{ fontSize:12, color:"#4a6070" }}>{getNombreClub(j.clubId)}</span>
-                <span style={{ background: ESTADO_BG[j.estado], color: ESTADO_COLORES[j.estado], borderRadius:6, padding:"2px 8px", fontSize:11, fontWeight:600 }}>
-                  {j.estado}
-                </span>
+                <EtiquetaEstado estado={j.estado} />
               </div>
             </div>
           ))}
@@ -536,9 +631,7 @@ export default function Inscriptos() {
                   <td style={{ ...s.td, whiteSpace:"nowrap" }}>{j.categoria}</td>
                   <td style={{ ...s.td, whiteSpace:"nowrap" }}>{getNombreClub(j.clubId)}</td>
                   <td style={{ ...s.td, textAlign:"center", whiteSpace:"nowrap" }}>
-                    <span style={{ background: ESTADO_BG[j.estado], color: ESTADO_COLORES[j.estado], borderRadius:6, padding:"3px 10px", fontSize:11, fontWeight:600 }}>
-                      {j.estado}
-                    </span>
+                    <EtiquetaEstado estado={j.estado} grande />
                   </td>
                   <td style={{ ...s.td, fontSize:11, color:"#8a9eaa", textAlign:"center", whiteSpace:"nowrap" }}>
                     {j.creadoEn?.toDate ? j.creadoEn.toDate().toLocaleDateString("es-AR") : ""}
@@ -572,11 +665,12 @@ export default function Inscriptos() {
 
       {/* ─── Modal de detalle (igual en mobile y desktop) ───────────────────── */}
       {jugadorSeleccionado && (
-        <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.5)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:1000, padding:"1rem" }}>
+        <div onMouseDown={e => { if (e.target === e.currentTarget && !eliminando) cerrarDetalle(); }}
+          style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.5)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:1000, padding:"1rem" }}>
           <div style={{ background:"white", borderRadius:16, width:"100%", maxWidth:600, maxHeight:"90vh", overflowY:"auto" }}>
             <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", padding:"1.25rem 1.5rem", borderBottom:"1px solid #ede5d5" }}>
               <div style={{ fontSize:16, fontWeight:600, color:"#1e3a4a", textTransform:"uppercase" }}>{jugadorSeleccionado.apellido}, {jugadorSeleccionado.nombre}</div>
-              <button onClick={() => { setJugadorSeleccionado(null); setConfirmandoEliminar(false); }} style={{ background:"none", border:"none", fontSize:22, cursor:"pointer", color:"#8a9eaa" }}>×</button>
+              <button onClick={cerrarDetalle} style={{ background:"none", border:"none", fontSize:22, cursor:"pointer", color:"#8a9eaa" }}>×</button>
             </div>
 
             <div style={{ padding:"1.5rem" }}>
@@ -597,6 +691,16 @@ export default function Inscriptos() {
                     onClick={() => jugadorSeleccionado.fotoDniFrente && window.open(jugadorSeleccionado.fotoDniFrente, "_blank")}>
                     {jugadorSeleccionado.fotoDniFrente ? (
                       <img src={urlVisualizacion(jugadorSeleccionado.fotoDniFrente, 800)} style={{ width:"100%", height:"100%", objectFit:"contain" }} />
+                    ) : <span style={{ fontSize:24, color:"#8a9eaa" }}>Sin foto</span>}
+                  </div>
+                </div>
+
+                <div style={{ display:"flex", flexDirection:"column", gap:8 }}>
+                  <div style={{ fontSize:11, color:"#8a9eaa", fontWeight:600, textTransform:"uppercase" }}>Foto DNI dorso</div>
+                  <div style={{ width:254, height:160, borderRadius:8, overflow:"hidden", background:"#f5f0e8", display:"flex", alignItems:"center", justifyContent:"center", border:"1px solid #ede5d5", cursor:"pointer" }}
+                    onClick={() => jugadorSeleccionado.fotoDniDorso && window.open(jugadorSeleccionado.fotoDniDorso, "_blank")}>
+                    {jugadorSeleccionado.fotoDniDorso ? (
+                      <img src={urlVisualizacion(jugadorSeleccionado.fotoDniDorso, 800)} style={{ width:"100%", height:"100%", objectFit:"contain" }} />
                     ) : <span style={{ fontSize:24, color:"#8a9eaa" }}>Sin foto</span>}
                   </div>
                 </div>
@@ -732,8 +836,13 @@ export default function Inscriptos() {
                     ¿Eliminar a <span style={{ textTransform:"uppercase" }}>{jugadorSeleccionado.apellido} {jugadorSeleccionado.nombre}</span>?
                   </div>
                   <div style={{ fontSize:12, color:"#c0392b", marginBottom:12 }}>
-                    Esta acción no se puede deshacer.
+                    Esta acción no se puede deshacer. Sus fotos van a la papelera de Drive.
                   </div>
+                  {["habilitado", "inactivo", "baja_solicitada", "reactivacion_solicitada"].includes(jugadorSeleccionado.estado) && (
+                    <div style={{ fontSize:12, color:"#7a5c00", background:"#fff8e1", border:"1px solid #f0c040", borderRadius:8, padding:"8px 12px", marginBottom:12 }}>
+                      ⚠️ Si lo eliminás, va a poder ficharse en cualquier club, aunque el torneo no permita pases. Si se fue del club, usá la baja (estado inactivo).
+                    </div>
+                  )}
                   <div style={{ display:"flex", gap:8 }}>
                     <button
                       onClick={() => setConfirmandoEliminar(false)}
