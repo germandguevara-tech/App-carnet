@@ -1,0 +1,58 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "ligas_registro",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "ligaId", "order": "ASCENDING" },
+        { "fieldPath": "cuando", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "ligas_registro",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "ligaId", "order": "ASCENDING" },
+        { "fieldPath": "quienUid", "order": "ASCENDING" },
+        { "fieldPath": "cuando", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "ligas_registro",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "ligaId", "order": "ASCENDING" },
+        { "fieldPath": "competenciaId", "order": "ASCENDING" },
+        { "fieldPath": "cuando", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "ligas_registro",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "ligaId", "order": "ASCENDING" },
+        { "fieldPath": "competenciaId", "order": "ASCENDING" },
+        { "fieldPath": "quienUid", "order": "ASCENDING" },
+        { "fieldPath": "cuando", "order": "DESCENDING" }
+      ]
+    }
+  ],
+  "fieldOverrides": [
+    {
+      "collectionGroup": "ligas_registro",
+      "fieldPath": "vence",
+      "ttl": true,
+      "indexes": []
+    },
+    {
+      "collectionGroup": "ligas_registro",
+      "fieldPath": "antes",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "ligas_registro",
+      "fieldPath": "despues",
+      "indexes": []
+    }
+  ]
+}

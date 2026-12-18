@@ -62,6 +62,18 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Registro de cambios de las ligas (lo escribe solo la función registrarCambioLigas).
+    // Lo leen el admin y los usuarios de esa liga; quien está limitado a ciertas
+    // competencias, solo lo de esas (las consultas tienen que filtrar por competenciaId).
+    match /ligas_registro/{id} {
+      allow read: if esAdmin()
+        || (esUsuarioLigas()
+            && permisosEn(resource.data.ligaId).size() > 0
+            && (competenciasEn(resource.data.ligaId).size() == 0
+                || resource.data.competenciaId in competenciasEn(resource.data.ligaId)));
+      allow write: if false;
+    }
+
     function rutaUsuarioLigas() {
       return /databases/$(database)/documents/ligas_usuarios/$(request.auth.uid);
     }
