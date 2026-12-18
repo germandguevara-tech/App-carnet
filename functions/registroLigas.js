@@ -247,6 +247,9 @@ const registrarCambioLigas = onDocumentWrittenWithAuthContext("ligas/{ligaId}/{r
   const r = leerRuta(ruta);
   if (NO_REGISTRAR.has(r.coleccion)) return;
   if (a && b && camposCambiados(a, b).length === 0) return;
+  // Lo que se borra dentro de un borrado grande (zona, competencia...) ya quedó en una sola
+  // entrada que escribe la función borrarLigas
+  if (a && !b && await require("./borrarLigas").seEstaBorrando(db, ruta, a)) return;
   const entrada = await armarEntrada(db, ruta, a, b, await quienFue(db, event));
   if (entrada) await db.collection("ligas_registro").add(entrada);
 });

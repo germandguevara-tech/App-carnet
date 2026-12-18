@@ -65,6 +65,12 @@ service cloud.firestore {
     // Registro de cambios de las ligas (lo escribe solo la función registrarCambioLigas).
     // Lo leen el admin y los usuarios de esa liga; quien está limitado a ciertas
     // competencias, solo lo de esas (las consultas tienen que filtrar por competenciaId).
+    // Marcas de borrados grandes (las escribe la función borrarLigas)
+    match /ligas_borrados/{id} {
+      allow read: if esAdmin();
+      allow write: if false;
+    }
+
     match /ligas_registro/{id} {
       allow read: if esAdmin()
         || (esUsuarioLigas()

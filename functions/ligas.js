@@ -37,6 +37,8 @@ const actualizarResumenPartidos = onDocumentWritten({ document: RUTA_PARTIDO, re
 
   const db = getFirestore();
   const p = event.params;
+  // Si se está borrando la zona entera (o más), no se rearma el resumen
+  if (!event.data?.after?.exists && await require("./borrarLigas").seEstaBorrando(db, event.document)) return;
   const resumen = refResumen(db, p);
   // Se lee el partido como está AHORA (no como vino en el evento): si se guardó dos
   // veces seguidas, o es un reintento, igual queda el último dato.
