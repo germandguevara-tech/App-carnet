@@ -79,6 +79,25 @@ service cloud.firestore {
       return esAdmin() || (esUsuarioLigas() && permiso in permisosEn(liga));
     }
 
+    // Competencias a las que está limitado en la liga ([] = todas)
+    function competenciasEn(liga) {
+      return get(rutaUsuarioLigas()).data.get("competencias", {}).get(liga, []);
+    }
+
+    // ¿Puede trabajar en esta competencia? (el admin y quien tiene "todas", en cualquiera)
+    function enCompetencia(liga, comp) {
+      return esAdmin() || (esUsuarioLigas() && (competenciasEn(liga).size() == 0 || comp in competenciasEn(liga)));
+    }
+
+    // Lo que es de toda la liga (temporadas, competencias nuevas): solo quien no está limitado
+    function todaLaLiga(liga) {
+      return esAdmin() || (esUsuarioLigas() && competenciasEn(liga).size() == 0);
+    }
+
+    function puedeEn(liga, comp, permiso) {
+      return puede(liga, permiso) && enCompetencia(liga, comp);
+    }
+
     function cambiadas() {
       return request.resource.data.diff(resource.data).affectedKeys();
     }
@@ -106,18 +125,18 @@ service cloud.firestore {
             && datos.get("tarjetas", []).size() == 0);
     }
 
-    function puedeEditarCruce(liga) {
-      return puede(liga, "armado")
-        || (puede(liga, "resultados") && cambiadas().hasOnly([
+    function puedeEditarCruce(liga, comp) {
+      return puedeEn(liga, comp, "armado")
+        || (puedeEn(liga, comp, "resultados") && cambiadas().hasOnly([
               "jugado", "golesLocal", "golesVisitante", "golesLocalVuelta", "golesVisitanteVuelta",
               "hayPenales", "penalesLocal", "penalesVisitante", "catPenalesId", "catResultados",
               "modificadoPor", "modificadoEn"]));
     }
 
     // Llave del Play Off: los resultados van dentro de la lista "partidos"
-    function puedeEditarRamaPlayoff(liga) {
-      return puede(liga, "armado")
-        || (puede(liga, "resultados") && cambiadas().hasOnly(["partidos"].concat(meta()))
+    function puedeEditarRamaPlayoff(liga, comp) {
+      return puedeEn(liga, comp, "armado")
+        || (puedeEn(liga, comp, "resultados") && cambiadas().hasOnly(["partidos"].concat(meta()))
             && request.resource.data.partidos.size() == resource.data.partidos.size());
     }
 
@@ -134,88 +153,94 @@ service cloud.firestore {
 
       // Jugadores: los maneja "jugadores". Quien carga la planilla (goles o tarjetas)
       // puede dar de alta un refuerzo y ponerle la foto.
+      // (quien está limitado a ciertas competencias, solo jugadores de esas)
       match /jugadores/{jug} {
-        allow create: if puede(liga, "jugadores") || puede(liga, "goleadores") || puede(liga, "tarjetas");
-        allow update: if puede(liga, "jugadores")
-          || ((puede(liga, "goleadores") || puede(liga, "tarjetas")) && cambiadas().hasOnly(["fotoUrl"]));
-        allow delete: if puede(liga, "jugadores");
+        allow create: if (puede(liga, "jugadores") || puede(liga, "goleadores") || puede(liga, "tarjetas"))
+          && enCompetencia(liga, request.resource.data.get("competenciaId", ""));
+        allow update: if ((puede(liga, "jugadores")
+            && enCompetencia(liga, request.resource.data.get("competenciaId", "")))
+          || ((puede(liga, "goleadores") || puede(liga, "tarjetas")) && cambiadas().hasOnly(["fotoUrl"])))
+          && enCompetencia(liga, resource.data.get("competenciaId", ""));
+        allow delete: if puede(liga, "jugadores") && enCompetencia(liga, resource.data.get("competenciaId", ""));
       }
 
       match /temporadas/{t} {
-        allow write: if puede(liga, "armado");
+        allow write: if puede(liga, "armado") && todaLaLiga(liga);
 
+        // Todo lo de adentro de una competencia: con el permiso y si no está limitado a otras
         match /competencias/{c} {
-          allow write: if puede(liga, "armado");
+          allow create, delete: if puede(liga, "armado") && todaLaLiga(liga);
+          allow update: if puedeEn(liga, c, "armado");
 
-          match /clubes/{x}     { allow write: if puede(liga, "armado"); }
-          match /categorias/{x} { allow write: if puede(liga, "armado"); }
+          match /clubes/{x}     { allow write: if puedeEn(liga, c, "armado"); }
+          match /categorias/{x} { allow write: if puedeEn(liga, c, "armado"); }
 
           match /zonas/{z} {
-            allow create, delete: if puede(liga, "armado");
+            allow create, delete: if puedeEn(liga, c, "armado");
             // Los descuentos de puntos de las tablas van con tarjetas y sanciones
-            allow update: if puede(liga, "armado")
-              || (puede(liga, "tarjetas")
+            allow update: if puedeEn(liga, c, "armado")
+              || (puedeEn(liga, c, "tarjetas")
                   && cambiadas().hasOnly(["tablaGeneralSanciones", "tablaAcumuladaSanciones"].concat(meta())));
 
-            match /suspensiones/{s}     { allow write: if puede(liga, "tarjetas"); }
-            match /resumenPartidos/{x}  { allow write: if puede(liga, "armado"); }
+            match /suspensiones/{s}     { allow write: if puedeEn(liga, c, "tarjetas"); }
+            match /resumenPartidos/{x}  { allow write: if puedeEn(liga, c, "armado"); }
 
             match /categorias/{cat} {
-              allow delete: if puede(liga, "armado");
-              allow create: if puede(liga, "armado")
-                || (puede(liga, "tarjetas") && request.resource.data.keys().hasOnly(["sanciones"].concat(meta())));
-              allow update: if puede(liga, "armado")
-                || (puede(liga, "tarjetas") && cambiadas().hasOnly(["sanciones"].concat(meta())));
+              allow delete: if puedeEn(liga, c, "armado");
+              allow create: if puedeEn(liga, c, "armado")
+                || (puedeEn(liga, c, "tarjetas") && request.resource.data.keys().hasOnly(["sanciones"].concat(meta())));
+              allow update: if puedeEn(liga, c, "armado")
+                || (puedeEn(liga, c, "tarjetas") && cambiadas().hasOnly(["sanciones"].concat(meta())));
 
               match /partidos/{p} {
-                allow create, delete: if puede(liga, "armado");
-                allow update: if esUsuarioLigas() && puedeEditarPartido(liga);
+                allow create, delete: if puedeEn(liga, c, "armado");
+                allow update: if esUsuarioLigas() && puedeEditarPartido(liga) && enCompetencia(liga, c);
               }
 
               // Bracket por categoría
               match /fases/{f} {
-                allow write: if puede(liga, "armado");
+                allow write: if puedeEn(liga, c, "armado");
                 match /cruces/{x} {
-                  allow create, delete: if puede(liga, "armado");
-                  allow update: if puedeEditarCruce(liga);
+                  allow create, delete: if puedeEn(liga, c, "armado");
+                  allow update: if puedeEditarCruce(liga, c);
                 }
               }
             }
 
             // Bracket por ramas y bracket simple
             match /ramas/{r} {
-              allow write: if puede(liga, "armado");
+              allow write: if puedeEn(liga, c, "armado");
               match /fases/{f} {
-                allow write: if puede(liga, "armado");
+                allow write: if puedeEn(liga, c, "armado");
                 match /cruces/{x} {
-                  allow create, delete: if puede(liga, "armado");
-                  allow update: if puedeEditarCruce(liga);
+                  allow create, delete: if puedeEn(liga, c, "armado");
+                  allow update: if puedeEditarCruce(liga, c);
                 }
               }
             }
             match /fases/{f} {
-              allow write: if puede(liga, "armado");
+              allow write: if puedeEn(liga, c, "armado");
               match /cruces/{x} {
-                allow create, delete: if puede(liga, "armado");
-                allow update: if puedeEditarCruce(liga);
+                allow create, delete: if puedeEn(liga, c, "armado");
+                allow update: if puedeEditarCruce(liga, c);
               }
             }
 
             // Play Off
             match /playoffCopas/{copa} {
-              allow write: if puede(liga, "armado");
+              allow write: if puedeEn(liga, c, "armado");
               match /ramas/{r} {
-                allow create, delete: if puede(liga, "armado");
-                allow update: if puedeEditarRamaPlayoff(liga);
+                allow create, delete: if puedeEn(liga, c, "armado");
+                allow update: if puedeEditarRamaPlayoff(liga, c);
               }
             }
             match /playoffCategorias/{cat} {
-              allow write: if puede(liga, "armado");
+              allow write: if puedeEn(liga, c, "armado");
               match /copas/{copa} {
-                allow write: if puede(liga, "armado");
+                allow write: if puedeEn(liga, c, "armado");
                 match /ramas/{r} {
-                  allow create, delete: if puede(liga, "armado");
-                  allow update: if puedeEditarRamaPlayoff(liga);
+                  allow create, delete: if puedeEn(liga, c, "armado");
+                  allow update: if puedeEditarRamaPlayoff(liga, c);
                 }
               }
             }

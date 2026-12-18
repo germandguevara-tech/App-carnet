@@ -4,6 +4,7 @@
 // nombre de usuario, como los clubes de App-Carnet) y un registro en ligas_usuarios/{uid}:
 //
 //   { usuario, nombre, email, permisos: { [ligaId]: ["resultados", ...] }, ligas: [ligaId...],
+//     competencias: { [ligaId]: [idCompetencia...] },   // sin la liga o vacío = todas
 //     creadoEn, creadoPor, modificadoEn, modificadoPor }
 //
 // Van en una lista aparte de "Usuarios" (App-Carnet) a propósito: los usuarios de App-Carnet
@@ -36,6 +37,16 @@ function limpiarPermisos(lista) {
   return PERMISOS.filter((p) => lista.includes(p));
 }
 
+function limpiarCompetencias(lista) {
+  if (!Array.isArray(lista)) return [];
+  return [...new Set(lista.filter((c) => typeof c === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(c)))].slice(0, 200);
+}
+
+// Competencias a las que está limitado en una liga ([] = todas)
+function alcanceDe(datos, ligaId) {
+  return (datos.competencias || {})[ligaId] || [];
+}
+
 async function esAdminGeneral(db, uid) {
   const snap = await db.doc(`Usuarios/${uid}`).get();
   if (!snap.exists) return false;
@@ -47,9 +58,10 @@ async function esAdminGeneral(db, uid) {
 async function quienLlama(db, request) {
   if (!request.auth) throw new HttpsError("unauthenticated", "Tenés que iniciar sesión");
   const uid = request.auth.uid;
-  if (await esAdminGeneral(db, uid)) return { uid, admin: true, permisos: {} };
+  if (await esAdminGeneral(db, uid)) return { uid, admin: true, permisos: {}, competencias: {} };
   const snap = await db.doc(`ligas_usuarios/${uid}`).get();
-  return { uid, admin: false, permisos: snap.exists ? (snap.data().permisos || {}) : {} };
+  const d = snap.exists ? snap.data() : {};
+  return { uid, admin: false, permisos: d.permisos || {}, competencias: d.competencias || {} };
 }
 
 function puedeManejar(caller, ligaId) {
@@ -71,8 +83,30 @@ function exigirTodasSusLigas(caller, datosUsuario) {
   }
 }
 
+// Quien maneja usuarios limitado a ciertas competencias solo da acceso a esas
+// (nunca "todas") y solo toca usuarios que estén dentro de las suyas.
+function cubre(caller, ligaId, competencias) {
+  const mias = alcanceDe(caller, ligaId);
+  if (caller.admin || mias.length === 0) return true;
+  return competencias.length > 0 && competencias.every((c) => mias.includes(c));
+}
+
+function exigirCubre(caller, ligaId, competencias) {
+  if (!cubre(caller, ligaId, competencias)) {
+    throw new HttpsError("permission-denied", "Solo podés dar acceso a las competencias que manejás vos");
+  }
+}
+
+function exigirCubreUsuario(caller, datosUsuario, ligas) {
+  for (const l of ligas) {
+    if (!cubre(caller, l, alcanceDe(datosUsuario, l))) {
+      throw new HttpsError("permission-denied", "Este usuario tiene acceso a competencias que no manejás");
+    }
+  }
+}
+
 function publico(uid, d) {
-  return { uid, usuario: d.usuario, nombre: d.nombre || "", permisos: d.permisos || {} };
+  return { uid, usuario: d.usuario, nombre: d.nombre || "", permisos: d.permisos || {}, competencias: d.competencias || {} };
 }
 
 exports.usuariosLiga = onCall(async (request) => {
@@ -86,7 +120,8 @@ exports.usuariosLiga = onCall(async (request) => {
     exigirLiga(caller, ligaId);
     const snap = await col.where("ligas", "array-contains", ligaId).get();
     return {
-      usuarios: snap.docs.map((d) => publico(d.id, d.data()))
+      usuarios: snap.docs.filter((d) => cubre(caller, ligaId, alcanceDe(d.data(), ligaId)))
+        .map((d) => publico(d.id, d.data()))
         .sort((a, b) => a.usuario.localeCompare(b.usuario)),
     };
   }
@@ -97,14 +132,20 @@ exports.usuariosLiga = onCall(async (request) => {
     const usuario = normalizarUsuario(request.data.usuario);
     const nombre = String(request.data.nombre || "").trim().slice(0, 60);
     const permisos = limpiarPermisos(request.data.permisos);
+    const competencias = limpiarCompetencias(request.data.competencias);
+    exigirCubre(caller, ligaId, competencias);
     if (usuario.length < 3) throw new HttpsError("invalid-argument", "El usuario tiene que tener al menos 3 letras o números");
     if (permisos.length === 0) throw new HttpsError("invalid-argument", "Elegí al menos un permiso");
 
     const existente = await col.where("usuario", "==", usuario).limit(1).get();
     if (!existente.empty) {
       const doc = existente.docs[0];
+      if ((doc.data().ligas || []).includes(ligaId)) {
+        throw new HttpsError("already-exists", "Ese usuario ya está en esta liga: cambiale los permisos con ✏️");
+      }
       await doc.ref.update({
         [`permisos.${ligaId}`]: permisos,
+        [`competencias.${ligaId}`]: competencias.length ? competencias : FieldValue.delete(),
         ligas: FieldValue.arrayUnion(ligaId),
         modificadoEn: Date.now(),
         modificadoPor: caller.uid,
@@ -127,6 +168,7 @@ exports.usuariosLiga = onCall(async (request) => {
       nombre,
       email: emailDe(usuario),
       permisos: { [ligaId]: permisos },
+      competencias: competencias.length ? { [ligaId]: competencias } : {},
       ligas: [ligaId],
       creadoEn: Date.now(),
       creadoPor: caller.uid,
@@ -145,10 +187,16 @@ exports.usuariosLiga = onCall(async (request) => {
   // ── Cambiar los permisos en una liga (sin permisos = sacarlo de la liga) ──
   if (accion === "permisos") {
     exigirLiga(caller, ligaId);
+    exigirCubreUsuario(caller, datos, [ligaId]);
     const permisos = limpiarPermisos(request.data.permisos);
+    const competencias = limpiarCompetencias(request.data.competencias);
+    if (permisos.length) exigirCubre(caller, ligaId, competencias);
     const nuevos = { ...(datos.permisos || {}) };
+    const nuevasComp = { ...(datos.competencias || {}) };
     if (permisos.length) nuevos[ligaId] = permisos;
     else delete nuevos[ligaId];
+    if (permisos.length && competencias.length) nuevasComp[ligaId] = competencias;
+    else delete nuevasComp[ligaId];
 
     // Sin ninguna liga, la cuenta ya no sirve: se borra
     if (Object.keys(nuevos).length === 0) {
@@ -158,6 +206,7 @@ exports.usuariosLiga = onCall(async (request) => {
     }
     await ref.update({
       permisos: nuevos,
+      competencias: nuevasComp,
       ligas: Object.keys(nuevos),
       modificadoEn: Date.now(),
       modificadoPor: caller.uid,
@@ -168,6 +217,7 @@ exports.usuariosLiga = onCall(async (request) => {
   // ── Cambiar la contraseña ──
   if (accion === "password") {
     exigirTodasSusLigas(caller, datos);
+    exigirCubreUsuario(caller, datos, Object.keys(datos.permisos || {}));
     if (!caller.admin && !Object.keys(datos.permisos || {}).length) throw new HttpsError("permission-denied", "No autorizado");
     const password = String(request.data.password || "");
     if (password.length < 6) throw new HttpsError("invalid-argument", "La contraseña tiene que tener al menos 6 caracteres");
@@ -179,6 +229,7 @@ exports.usuariosLiga = onCall(async (request) => {
   // ── Cambiar el nombre que se muestra ──
   if (accion === "nombre") {
     exigirTodasSusLigas(caller, datos);
+    exigirCubreUsuario(caller, datos, Object.keys(datos.permisos || {}));
     if (!caller.admin && !Object.keys(datos.permisos || {}).length) throw new HttpsError("permission-denied", "No autorizado");
     const nombre = String(request.data.nombre || "").trim().slice(0, 60);
     await ref.update({ nombre, modificadoEn: Date.now(), modificadoPor: caller.uid });
