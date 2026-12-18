@@ -466,3 +466,6 @@ exports.registrarHistorialJugador = onDocumentWrittenWithAuthContext("jugadores_
   });
 });
 
+
+// App de ligas: resumen de partidos por categoría (ver ligas.js)
+exports.actualizarResumenPartidos = require("./ligas").actualizarResumenPartidos;
