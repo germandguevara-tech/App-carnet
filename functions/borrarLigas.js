@@ -10,11 +10,13 @@
 // Deja una sola entrada en el registro de cambios ("Borró zona X: 45 partidos, 20 jugados")
 // y marca el borrado en ligas_borrados para que el registro y el resumen no reaccionen a
 // cada documento que se borra adentro.
+// Tipo "fixture": borra solo los partidos de una zona (y su resumen) y la deja sin publicar,
+// para volver a armar el fixture. No se puede si ya hay partidos jugados.
 
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { getFirestore, FieldValue, Timestamp } = require("firebase-admin/firestore");
 
-const TIPOS = ["liga", "temporada", "competencia", "zona", "club", "categoria"];
+const TIPOS = ["liga", "temporada", "competencia", "zona", "club", "categoria", "fixture"];
 const UNA_HORA = 60 * 60 * 1000;
 
 // ── Quién llama y qué puede ─────────────────────────────────────────────────
@@ -62,6 +64,7 @@ function rutaDe(d) {
     case "temporada":   return temp;
     case "competencia": return comp;
     case "zona":        return `${comp}/zonas/${d.id}`;
+    case "fixture":     return `${comp}/zonas/${d.id}`;
     case "club":        return `${comp}/clubes/${d.id}`;
     case "categoria":   return `${comp}/categorias/${d.id}`;
   }
@@ -144,6 +147,9 @@ async function revisar(db, d) {
 
   if (d.tipo === "zona") {
     Object.assign(cuenta, await contarZona(ref));
+  } else if (d.tipo === "fixture") {
+    Object.assign(cuenta, await contarZona(ref));
+    if (cuenta.jugados) bloqueos.push(`Ya hay ${cuenta.jugados} partido${cuenta.jugados === 1 ? "" : "s"} jugado${cuenta.jugados === 1 ? "" : "s"}: el fixture no se puede borrar.`);
   } else if (d.tipo === "competencia") {
     Object.assign(cuenta, await contarCompetencia(db, d.ligaId, ref));
   } else if (d.tipo === "temporada" || d.tipo === "liga") {
@@ -188,7 +194,7 @@ async function revisar(db, d) {
   }
 
   const hayContenido = Object.values(cuenta).some(v => v > 0);
-  const pideNombre = (cuenta.jugados || 0) > 0 || (["liga", "temporada", "competencia"].includes(d.tipo) && hayContenido);
+  const pideNombre = d.tipo !== "fixture" && (cuenta.jugados || 0) > 0 || (["liga", "temporada", "competencia"].includes(d.tipo) && hayContenido);
   return { ruta, existe: snap.exists, nombre, cuenta, bloqueos, pideNombre };
 }
 
@@ -207,7 +213,7 @@ function describirCuenta(c) {
   return partes;
 }
 
-const NOMBRE_TIPO = { liga: "liga", temporada: "temporada", competencia: "competencia", zona: "zona", club: "club", categoria: "categoría" };
+const NOMBRE_TIPO = { fixture: "fixture", liga: "liga", temporada: "temporada", competencia: "competencia", zona: "zona", club: "club", categoria: "categoría" };
 
 function normalizar(t) {
   return String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
@@ -219,9 +225,9 @@ const borrarLigas = onCall({ timeoutSeconds: 540, memory: "512MiB" }, async (req
   const db = getFirestore();
   const d = request.data || {};
   if (!TIPOS.includes(d.tipo) || !d.ligaId) throw new HttpsError("invalid-argument", "Faltan datos");
-  if (["temporada", "competencia", "zona", "club", "categoria"].includes(d.tipo) && !d.temporadaId) throw new HttpsError("invalid-argument", "Faltan datos");
-  if (["competencia", "zona", "club", "categoria"].includes(d.tipo) && !d.competenciaId) throw new HttpsError("invalid-argument", "Faltan datos");
-  if (["zona", "club", "categoria"].includes(d.tipo) && !d.id) throw new HttpsError("invalid-argument", "Faltan datos");
+  if (["temporada", "competencia", "zona", "club", "categoria", "fixture"].includes(d.tipo) && !d.temporadaId) throw new HttpsError("invalid-argument", "Faltan datos");
+  if (["competencia", "zona", "club", "categoria", "fixture"].includes(d.tipo) && !d.competenciaId) throw new HttpsError("invalid-argument", "Faltan datos");
+  if (["zona", "club", "categoria", "fixture"].includes(d.tipo) && !d.id) throw new HttpsError("invalid-argument", "Faltan datos");
 
   const caller = await quienLlama(db, request);
   exigirPermiso(caller, d.tipo, d.ligaId, d.competenciaId);
@@ -235,6 +241,8 @@ const borrarLigas = onCall({ timeoutSeconds: 540, memory: "512MiB" }, async (req
   if (r.pideNombre && normalizar(d.confirmacion) !== normalizar(r.nombre)) {
     throw new HttpsError("failed-precondition", `Para confirmar, escribí el nombre exacto: ${r.nombre}`);
   }
+
+  if (d.tipo === "fixture") return borrarFixture(db, d, r, caller);
 
   // Marca: el registro y el resumen ignoran lo que se borre adentro durante la próxima hora
   await db.collection("ligas_borrados").add({
@@ -280,5 +288,48 @@ const borrarLigas = onCall({ timeoutSeconds: 540, memory: "512MiB" }, async (req
 
   return { borrado: true, cuenta: r.cuenta };
 });
+
+// Borra los partidos de la zona (todas las carpetas de categorías, tengan o no documento)
+// y su resumen, y deja la zona sin publicar. La marca va por carpeta de categoría: así el
+// registro y el resumen ignoran los partidos borrados, pero no lo demás de la zona.
+async function borrarFixture(db, d, r, caller) {
+  const zona = db.doc(r.ruta);
+  const cats = await zona.collection("categorias").listDocuments();
+  const vence = Timestamp.fromMillis(Date.now() + 365 * 24 * UNA_HORA);
+  for (const c of cats) {
+    await db.collection("ligas_borrados").add({
+      ruta: c.path, ligaId: d.ligaId, tipo: "fixture", nombre: r.nombre, quienUid: caller.uid,
+      cuando: FieldValue.serverTimestamp(), vence,
+    });
+  }
+  for (const c of cats) await db.recursiveDelete(c.collection("partidos"));
+  const resumenes = await zona.collection("resumenPartidos").listDocuments();
+  const bw = db.bulkWriter();
+  resumenes.forEach(x => bw.delete(x));
+  await bw.close();
+  await zona.update({ publicado: false, fixtureBase: [], gruposFixtureConf: {} });
+
+  const s = r.ruta.split("/");
+  const id = k => { const i = s.indexOf(k); return i >= 0 ? s[i + 1] : ""; };
+  await db.collection("ligas_registro").add({
+    ligaId: d.ligaId,
+    temporadaId: id("temporadas"),
+    competenciaId: id("competencias"),
+    zonaId: id("zonas"),
+    categoriaId: "",
+    ruta: r.ruta,
+    tipo: "fixture",
+    accion: "borró",
+    titulo: `Fixture de ${r.nombre}`,
+    cambios: [`Se borraron ${r.cuenta.partidos || 0} partidos sin jugar para volver a armar el fixture`],
+    antes: null,
+    despues: null,
+    quienUid: caller.uid,
+    quienNombre: caller.nombre,
+    cuando: FieldValue.serverTimestamp(),
+    vence,
+  });
+  return { borrado: true, cuenta: r.cuenta };
+}
 
 module.exports = { borrarLigas, seEstaBorrando, _test: { ancestros, rutaDe, revisar, describirCuenta } };
