@@ -102,15 +102,16 @@ async function contar(q) {
 // Partidos de una zona (las carpetas de categorías pueden no tener documento propio)
 async function contarZona(zonaRef) {
   const cats = await zonaRef.collection("categorias").listDocuments();
-  let partidos = 0, jugados = 0;
+  let partidos = 0, jugados = 0, interzonales = 0;
   await Promise.all(cats.map(async c => {
-    const [t, j] = await Promise.all([
+    const [t, j, i] = await Promise.all([
       contar(c.collection("partidos")),
       contar(c.collection("partidos").where("jugado", "==", true)),
+      contar(c.collection("partidos").where("esInterzonal", "==", true)),
     ]);
-    partidos += t; jugados += j;
+    partidos += t; jugados += j; interzonales += i;
   }));
-  return { partidos, jugados };
+  return { partidos, jugados, interzonales };
 }
 
 async function contarCompetencia(db, ligaId, compRef) {
@@ -145,10 +146,13 @@ async function revisar(db, d) {
   const bloqueos = [];
   const compRef = d.competenciaId ? db.doc(rutaDe({ ...d, tipo: "competencia" })) : null;
 
-  if (d.tipo === "zona") {
+  if (d.tipo === "zona" || d.tipo === "fixture") {
     Object.assign(cuenta, await contarZona(ref));
-  } else if (d.tipo === "fixture") {
-    Object.assign(cuenta, await contarZona(ref));
+    // un interzonal también está en la otra zona: si se borra de un lado, el otro queda suelto
+    if (cuenta.interzonales) bloqueos.push("Tiene partidos interzonales con otra zona: primero hay que deshacerlos desde el fixture.");
+    delete cuenta.interzonales;   // no es algo que se muestre en la cuenta del borrado
+  }
+  if (d.tipo === "fixture") {
     if (cuenta.jugados) bloqueos.push(`Ya hay ${cuenta.jugados} partido${cuenta.jugados === 1 ? "" : "s"} jugado${cuenta.jugados === 1 ? "" : "s"}: el fixture no se puede borrar.`);
   } else if (d.tipo === "competencia") {
     Object.assign(cuenta, await contarCompetencia(db, d.ligaId, ref));

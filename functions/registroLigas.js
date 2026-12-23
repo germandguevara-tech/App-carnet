@@ -247,6 +247,9 @@ const registrarCambioLigas = onDocumentWrittenWithAuthContext("ligas/{ligaId}/{r
   const r = leerRuta(ruta);
   if (NO_REGISTRAR.has(r.coleccion)) return;
   if (a && b && camposCambiados(a, b).length === 0) return;
+  // La copia de un interzonal a la otra zona la hace la función copiarInterzonal: el cambio
+  // ya quedó registrado con su autor en la zona donde se cargó
+  if (event.authType === "service_account" && (b || a)?.esInterzonal) return;
   // Lo que se borra dentro de un borrado grande (zona, competencia...) ya quedó en una sola
   // entrada que escribe la función borrarLigas
   if (a && !b && await require("./borrarLigas").seEstaBorrando(db, ruta, a)) return;

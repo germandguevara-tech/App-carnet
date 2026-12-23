@@ -472,3 +472,4 @@ exports.actualizarResumenPartidos = require("./ligas").actualizarResumenPartidos
 exports.usuariosLiga = require("./usuariosLigas").usuariosLiga;
 exports.registrarCambioLigas = require("./registroLigas").registrarCambioLigas;
 exports.borrarLigas = require("./borrarLigas").borrarLigas;
+exports.copiarInterzonal = require("./interzonal").copiarInterzonal;
