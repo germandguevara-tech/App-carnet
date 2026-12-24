@@ -13,6 +13,29 @@ const MOTIVO_NO_HABILITADO = {
   reactivacion_solicitada: "Reactivación pendiente de revisión",
 };
 
+// Busca la ficha vigente de un carnet. El QR lleva el número del carnet, que es el de la
+// primera ficha del jugador: con "Nueva edición" se crea una ficha nueva que guarda ese
+// número en carnetId, y la primera queda en el torneo archivado. De todas las fichas de
+// ese carnet se usa la más nueva de un torneo no archivado.
+// Devuelve { jugador, torneo }, o null si el carnet no existe.
+async function buscarFichaVigente(numero) {
+  const [propia, siguientes] = await Promise.all([
+    getDoc(doc(db, "jugadores_carnet", numero)),
+    getDocs(query(collection(db, "jugadores_carnet"), where("carnetId", "==", numero))),
+  ]);
+  const fichas = new Map();
+  [propia, ...siguientes.docs].filter(d => d.exists()).forEach(d => fichas.set(d.id, { id: d.id, ...d.data() }));
+  if (fichas.size === 0) return null;
+
+  const lista = await Promise.all([...fichas.values()].map(async jugador => {
+    const snap = jugador.torneoId ? await getDoc(doc(db, "torneos_carnet", jugador.torneoId)) : null;
+    return { jugador, torneo: snap?.exists() ? snap.data() : null };
+  }));
+  const fecha = x => x.jugador.creadoEn?.toMillis?.() || 0;
+  lista.sort((a, b) => fecha(b) - fecha(a));
+  return lista.find(x => x.torneo?.estado !== "archivado") || lista[0];
+}
+
 // Pantalla que se abre al escanear el QR de un carnet.
 // - idJugador / embebido: la pestaña Verificar del club la muestra dentro de su propia pantalla.
 export default function Verificar({ idJugador, embebido = false }) {
@@ -29,16 +52,12 @@ export default function Verificar({ idJugador, embebido = false }) {
   async function cargarJugador() {
     setLoading(true); setError("");
     try {
-      const snap = await getDoc(doc(db, "jugadores_carnet", id));
-      if (!snap.exists()) { setError("Jugador no encontrado"); setLoading(false); return; }
-      const j = { id: snap.id, ...snap.data() };
-      const [snapClub, snapTorneo] = await Promise.all([
-        getDocs(query(collection(db, "clubes_carnet"), where("uid", "==", j.clubId))),
-        j.torneoId ? getDoc(doc(db, "torneos_carnet", j.torneoId)) : Promise.resolve(null),
-      ]);
-      setJugador(j);
+      const ficha = await buscarFichaVigente(id);
+      if (!ficha) { setError("Jugador no encontrado"); setLoading(false); return; }
+      const snapClub = await getDocs(query(collection(db, "clubes_carnet"), where("uid", "==", ficha.jugador.clubId)));
+      setJugador(ficha.jugador);
       setClub(snapClub.empty ? null : snapClub.docs[0].data());
-      setTorneo(snapTorneo?.exists() ? snapTorneo.data() : null);
+      setTorneo(ficha.torneo);
     } catch (e) {
       setError("Error al cargar el carnet");
     }
