@@ -4,6 +4,7 @@ import { collection, addDoc, getDocs, query, where, updateDoc, doc, deleteField 
 import { subirFotosJugador, limpiarFotosViejas, eliminarArchivosDeDrive } from "../../utils/drive";
 import { normalizarTexto, normalizarDNI } from "../../utils/texto";
 import ImageCropper from "../../components/ImageCropper";
+import BotonesFoto from "../../components/BotonesFoto";
 import { leerDatosDNI } from "../../utils/dni";
 import { verificarReglas, categoriasConCupoCompleto } from "../../utils/inscripcion";
 import { ordenarCategorias, sugerirCategoria } from "../../utils/categorias";
@@ -337,11 +338,12 @@ export default function Inscripcion({ clubData, userData, torneoActivo, onVolver
                     ) : (
                       <div style={{ padding:"1.5rem 1rem", textAlign:"center" }}>
                         <div style={{ fontSize:28 }}>📄</div>
-                        <div style={{ fontSize:12, color:"#8a9eaa", marginTop:4 }}>Tocar para subir</div>
+                        <div style={{ fontSize:12, color:"#8a9eaa", marginTop:4 }}>{permitirGaleria ? "Todavía sin foto" : "Tocar para subir"}</div>
                       </div>
                     )}
-                    <input type="file" accept="image/*" capture={permitirGaleria ? undefined : "environment"} onChange={e => { if(e.target.files[0]) { abrirCropper(e.target.files[0], "frente"); e.target.value = ""; } }} style={{ display:"none" }} />
+                    <input type="file" accept="image/*" capture="environment" onChange={e => { if(e.target.files[0]) { abrirCropper(e.target.files[0], "frente"); e.target.value = ""; } }} style={{ display:"none" }} />
                   </label>
+                  {permitirGaleria && <BotonesFoto camara="environment" onArchivo={archivo => abrirCropper(archivo, "frente")} />}
                 </div>
                 <div>
                   <label style={estilos.label}>Dorso del DNI</label>
@@ -351,11 +353,12 @@ export default function Inscripcion({ clubData, userData, torneoActivo, onVolver
                     ) : (
                       <div style={{ padding:"1.5rem 1rem", textAlign:"center" }}>
                         <div style={{ fontSize:28 }}>🔄</div>
-                        <div style={{ fontSize:12, color:"#8a9eaa", marginTop:4 }}>Tocar para subir</div>
+                        <div style={{ fontSize:12, color:"#8a9eaa", marginTop:4 }}>{permitirGaleria ? "Todavía sin foto" : "Tocar para subir"}</div>
                       </div>
                     )}
-                    <input type="file" accept="image/*" capture={permitirGaleria ? undefined : "environment"} onChange={e => { if(e.target.files[0]) { abrirCropper(e.target.files[0], "dorso"); e.target.value = ""; } }} style={{ display:"none" }} />
+                    <input type="file" accept="image/*" capture="environment" onChange={e => { if(e.target.files[0]) { abrirCropper(e.target.files[0], "dorso"); e.target.value = ""; } }} style={{ display:"none" }} />
                   </label>
+                  {permitirGaleria && <BotonesFoto camara="environment" onArchivo={archivo => abrirCropper(archivo, "dorso")} />}
                 </div>
               </div>
               {error && <div style={{ color:"#c0392b", fontSize:13 }}>{error}</div>}
@@ -416,7 +419,7 @@ export default function Inscripcion({ clubData, userData, torneoActivo, onVolver
               <div style={{ background:"#fff8e1", border:"1.5px solid #f0c040", borderRadius:10, padding:"10px 14px", fontSize:13, color:"#7a5c00" }}>
                 📸 Encuadrá el rostro — cara y hombros, fondo claro. Proporción 3×4.
               </div>
-              <div style={{ display:"flex", justifyContent:"center" }}>
+              <div style={{ width:184, margin:"0 auto" }}>
                 <label style={{ display:"flex", background: fotoCarnet ? "#e8f5ee" : "#1a1a2e", border:`2px solid ${fotoCarnet ? "#1a6e4a" : "rgba(201,168,76,0.4)"}`, borderRadius:10, width:180, height:240, flexDirection:"column", alignItems:"center", justifyContent:"center", gap:10, cursor:"pointer", position:"relative", overflow:"hidden" }}>
                   {fotoCarnet ? (
                     <img src={fotoCarnet} alt="carnet" style={{ width:"100%", height:"100%", objectFit:"cover" }} />
@@ -427,8 +430,9 @@ export default function Inscripcion({ clubData, userData, torneoActivo, onVolver
                       <div style={{ color:"rgba(255,255,255,0.4)", fontSize:10, position:"absolute", top:8, textTransform:"uppercase", letterSpacing:"0.8px" }}>3 × 4</div>
                     </>
                   )}
-                  <input type="file" accept="image/*" capture={permitirGaleria ? undefined : "user"} onChange={e => { if(e.target.files[0]) { abrirCropper(e.target.files[0], "carnet"); e.target.value = ""; } }} style={{ display:"none" }} />
+                  <input type="file" accept="image/*" capture="user" onChange={e => { if(e.target.files[0]) { abrirCropper(e.target.files[0], "carnet"); e.target.value = ""; } }} style={{ display:"none" }} />
                 </label>
+                {permitirGaleria && <BotonesFoto camara="user" onArchivo={archivo => abrirCropper(archivo, "carnet")} />}
               </div>
               {error && <div style={{ color:"#c0392b", fontSize:13 }}>{error}</div>}
               <button style={{ ...estilos.btn, opacity: loading ? 0.7 : 1 }} onClick={confirmarInscripcion} disabled={loading}>
