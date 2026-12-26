@@ -1,7 +1,9 @@
 import { functions } from "../firebase";
 import { httpsCallable } from "firebase/functions";
 
-const APPS_SCRIPT_URL = import.meta.env.VITE_APPS_SCRIPT_URL;
+// La dirección del script está en .env. Antes la variable se llamaba VITE_APPS_SCRIPT_URL:
+// se cambió el nombre porque en Vercel quedó cargada una dirección vieja que la pisaba.
+const APPS_SCRIPT_URL = import.meta.env.VITE_DRIVE_SCRIPT_URL;
 
 // Borrar, renombrar y ver fotos privadas pasan por la función operacionDrive,
 // que revisa quién lo pide y recién ahí se lo pide al script de Drive.

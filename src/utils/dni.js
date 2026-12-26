@@ -110,7 +110,7 @@ async function leerTextoDeImagen(fotoOArchivo) {
     });
     const [header, base64] = dataUrl.split(",");
     const mimeType = header.match(/data:([^;]+)/)?.[1] || fotoOArchivo.type || "image/jpeg";
-    const response = await fetch(import.meta.env.VITE_APPS_SCRIPT_URL, {
+    const response = await fetch(import.meta.env.VITE_DRIVE_SCRIPT_URL, {
       method: "POST",
       body: JSON.stringify({ action: "leerDNI", base64, mimeType })
     });
