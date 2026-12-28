@@ -38,10 +38,10 @@ export default function ModalReporte({ onClose, torneos, clubes, defaultTorneoId
   const [estado, setEstado]         = useState(defaultEstado && !["duplicado_entre_clubes","fuera_de_categoria"].includes(defaultEstado) ? defaultEstado : "");
   const [jugadoresTodos, setJugadoresTodos] = useState([]);
   const [cargando, setCargando]     = useState(false);
-  const [generando, setGenerando]   = useState(false);
+  const [generando, setGenerando]   = useState(""); // "pdf" o "imprimir" mientras se arma
   const [vistaPrevia, setVistaPrevia] = useState(false);
   const [previewHTML, setPreviewHTML] = useState("");
-  const iframeRef = useRef(null);
+  const impresionRef = useRef(null); // { url, marco } de la última impresión
 
   useEffect(() => { if (torneoId) fetchJugadores(); }, [torneoId]);
 
@@ -89,27 +89,74 @@ export default function ModalReporte({ onClose, torneos, clubes, defaultTorneoId
     setVistaPrevia(true);
   }
 
-  async function handlePDF() {
-    setGenerando(true);
-    try {
-      const clubSeleccionado = clubId ? clubes.find(c => c.uid === clubId) : null;
-      const logoBase64 = clubSeleccionado?.logoUrl
-        ? await cargarLogoBase64(clubSeleccionado.logoUrl)
-        : null;
+  // El mismo PDF para descargar y para imprimir
+  async function armarPDF() {
+    const clubSeleccionado = clubId ? clubes.find(c => c.uid === clubId) : null;
+    const logoBase64 = clubSeleccionado?.logoUrl
+      ? await cargarLogoBase64(clubSeleccionado.logoUrl)
+      : null;
+    const { generarPDF } = await import("../../utils/reportePDF");
+    return generarPDF({
+      jugadores: getJugadoresFiltrados(),
+      clubes,
+      torneoNombre: getTorneoNombre(),
+      temporada: new Date().getFullYear().toString(),
+      clubFiltroId: clubId || null,
+      logoBase64,
+    });
+  }
 
-      const { generarPDF } = await import("../../utils/reportePDF");
-      const doc = await generarPDF({
-        jugadores: getJugadoresFiltrados(),
-        clubes,
-        torneoNombre: getTorneoNombre(),
-        temporada: new Date().getFullYear().toString(),
-        clubFiltroId: clubId || null,
-        logoBase64,
-      });
+  async function handlePDF() {
+    setGenerando("pdf");
+    try {
+      const doc = await armarPDF();
       const nombre = `Reporte-${getTorneoNombre().replace(/\s+/g,"-")}-${new Date().toLocaleDateString("es-AR").replace(/\//g,"-")}.pdf`;
       doc.save(nombre);
     } catch(e) { alert("Error al generar PDF: " + e.message); }
-    setGenerando(false);
+    setGenerando("");
+  }
+
+  // Abre la ventana de impresión con el PDF, sin descargarlo. Los celulares no imprimen un
+  // PDF de adentro de la página: ahí se abre en otra pestaña, y se imprime desde el visor.
+  async function handleImprimir() {
+    const enCelular = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+    const abrirAparte = enCelular || navigator.pdfViewerEnabled === false;
+    // La pestaña se abre antes de armar el PDF; si no, el navegador la bloquea
+    const pestania = abrirAparte ? window.open("", "_blank") : null;
+    setGenerando("imprimir");
+    try {
+      const url = URL.createObjectURL((await armarPDF()).output("blob"));
+      quitarImpresion();
+      if (abrirAparte) {
+        impresionRef.current = { url };
+        if (pestania) pestania.location.href = url;
+        else window.location.href = url;
+      } else {
+        const marco = document.createElement("iframe");
+        marco.title = "Impresión del reporte";
+        marco.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
+        marco.onload = () => {
+          try { marco.contentWindow.focus(); marco.contentWindow.print(); }
+          catch { window.open(url, "_blank"); } // el navegador no deja imprimir desde acá
+        };
+        marco.src = url;
+        document.body.appendChild(marco);
+        impresionRef.current = { url, marco };
+      }
+    } catch(e) {
+      pestania?.close();
+      alert("Error al imprimir: " + e.message);
+    }
+    setGenerando("");
+  }
+
+  // Se limpia recién con la impresión siguiente: si se saca antes, se corta la que está en curso
+  function quitarImpresion() {
+    const anterior = impresionRef.current;
+    if (!anterior) return;
+    anterior.marco?.remove();
+    URL.revokeObjectURL(anterior.url);
+    impresionRef.current = null;
   }
 
   const categoriasFiltradas = [...new Set(
@@ -196,9 +243,9 @@ export default function ModalReporte({ onClose, torneos, clubes, defaultTorneoId
             <button
               style={{ ...s.btn("#c0392b"), opacity: (!torneoId || cargando || total === 0 || generando) ? 0.5 : 1 }}
               onClick={handlePDF}
-              disabled={!torneoId || cargando || total === 0 || generando}
+              disabled={!torneoId || cargando || total === 0 || !!generando}
             >
-              {generando ? "Generando..." : <><Icono nombre="documento" texto />PDF</>}
+              {generando === "pdf" ? "Generando..." : <><Icono nombre="documento" texto />PDF</>}
             </button>
           </div>
         </div>
@@ -206,7 +253,7 @@ export default function ModalReporte({ onClose, torneos, clubes, defaultTorneoId
       ) : (
         /* ── Vista previa ─────────────────────────────────────────────── */
         <div style={{ background:"white", borderRadius:16, width:"100%", maxWidth:960, height:"90vh", display:"flex", flexDirection:"column" }}>
-          <div style={{ padding:"1rem 1.5rem", borderBottom:"1px solid #ede5d5", display:"flex", alignItems:"center", justifyContent:"space-between", flexShrink:0 }}>
+          <div style={{ padding:"1rem 1.5rem", borderBottom:"1px solid #ede5d5", display:"flex", alignItems:"center", justifyContent:"space-between", flexWrap:"wrap", gap:10, flexShrink:0 }}>
             <div style={{ display:"flex", alignItems:"center", gap:10 }}>
               <button
                 onClick={() => setVistaPrevia(false)}
@@ -218,16 +265,22 @@ export default function ModalReporte({ onClose, torneos, clubes, defaultTorneoId
             </div>
             <div style={{ display:"flex", gap:8 }}>
               <button
+                style={{ ...s.btn("#1e3a4a"), opacity: generando ? 0.6 : 1 }}
+                onClick={handleImprimir}
+                disabled={!!generando}
+              >
+                {generando === "imprimir" ? "Preparando..." : <><Icono nombre="impresora" texto />Imprimir</>}
+              </button>
+              <button
                 style={{ ...s.btn("#c0392b"), opacity: generando ? 0.6 : 1 }}
                 onClick={handlePDF}
-                disabled={generando}
+                disabled={!!generando}
               >
-                {generando ? "..." : <><Icono nombre="documento" texto />PDF</>}
+                {generando === "pdf" ? "Generando..." : <><Icono nombre="documento" texto />PDF</>}
               </button>
             </div>
           </div>
           <iframe
-            ref={iframeRef}
             srcDoc={previewHTML}
             style={{ flex:1, border:"none", borderRadius:"0 0 16px 16px" }}
             title="Vista previa del reporte"
