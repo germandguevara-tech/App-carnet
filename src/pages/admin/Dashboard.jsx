@@ -8,14 +8,15 @@ import Categorias from "./Categorias";
 import Inscriptos from "./Inscriptos";
 import Configuracion from "./Configuracion";
 import Visualizadores from "./Visualizadores";
+import Icono from "../../components/Icono";
 
 const MENU = [
-  { id: "torneos", label: "Torneos", icon: "🏆" },
-  { id: "clubes", label: "Clubes", icon: "🏟️" },
-  { id: "categorias", label: "Categorías", icon: "📋" },
-  { id: "inscriptos", label: "Inscriptos", icon: "👥" },
-  { id: "visualizadores", label: "Visualizadores", icon: "👁️" },
-  { id: "configuracion", label: "Configuración", icon: "⚙️" },
+  { id: "torneos", label: "Torneos", icon: "trofeo" },
+  { id: "clubes", label: "Clubes", icon: "escudo" },
+  { id: "categorias", label: "Categorías", icon: "lista" },
+  { id: "inscriptos", label: "Inscriptos", icon: "personas" },
+  { id: "visualizadores", label: "Visualizadores", icon: "ojo" },
+  { id: "configuracion", label: "Configuración", icon: "engranaje" },
 ];
 
 function useIsMobile() {
@@ -89,7 +90,7 @@ export default function AdminDashboard() {
               borderLeft: seccion === item.id ? "3px solid #c9a84c" : "3px solid transparent",
               transition:"all 0.15s"
             }}>
-              <span style={{ fontSize:18 }}>{item.icon}</span>
+              <Icono nombre={item.icon} tam={21} color="#d9bf7a" />
               {item.label}
             </button>
           ))}
@@ -101,7 +102,7 @@ export default function AdminDashboard() {
             border:"none", borderRadius:8, color:"rgba(255,255,255,0.7)",
             cursor:"pointer", fontSize:13, display:"flex", alignItems:"center", gap:8, justifyContent:"center"
           }}>
-            ⎋ Cerrar sesión
+            <Icono nombre="salir" texto />Cerrar sesión
           </button>
         </div>
       </div>
@@ -126,7 +127,7 @@ export default function AdminDashboard() {
               boxShadow: "0 2px 8px rgba(0,0,0,0.2)",
             }}
           >
-            ☰
+            <Icono nombre="menu" tam="1.2em" color="currentColor" />
           </button>
         )}
 

@@ -4,6 +4,7 @@ import { doc, getDoc, getDocs, collection, query, where } from "firebase/firesto
 import { useParams } from "react-router-dom";
 import { urlVisualizacion } from "../utils/drive";
 import { textoVencimientoCarnet } from "../utils/carnet";
+import Icono from "../components/Icono";
 
 const MOTIVO_NO_HABILITADO = {
   pendiente: "Inscripción pendiente de revisión",
@@ -79,7 +80,7 @@ export default function Verificar({ idJugador, embebido = false }) {
   if (error || archivado) return (
     <div style={{ ...fondo, display:"flex", alignItems:"center", justifyContent:"center", minHeight: embebido ? 260 : "100vh" }}>
       <div style={{ width:"100%", maxWidth:380, background:"#fdecea", borderRadius:16, padding:"2rem 1.25rem", textAlign:"center", fontFamily:"sans-serif" }}>
-        <div style={{ fontSize:48, marginBottom:8 }}>❌</div>
+        <div style={{ fontSize:48, marginBottom:8 }}><Icono nombre="mal" tam="1em" color="#c0392b" /></div>
         {archivado ? (<>
           <div style={{ color:"#c0392b", fontSize:20, fontWeight:800, letterSpacing:"1px", marginBottom:8 }}>NO INSCRIPTO/A</div>
           <div style={{ color:"#7a2a20", fontSize:14 }}>Este jugador/a no está inscripto/a en un torneo vigente.</div>
@@ -101,7 +102,7 @@ export default function Verificar({ idJugador, embebido = false }) {
         {/* Estado: lo primero que se ve */}
         <div style={{ background: habilitado ? "#e8f5ee" : "#fdecea", border:`2px solid ${habilitado ? "#1a6e4a" : "#c0392b"}`, borderRadius:14, padding:"12px 16px", textAlign:"center", marginBottom:12 }}>
           <div style={{ fontSize:20, fontWeight:800, color: habilitado ? "#1a6e4a" : "#c0392b", letterSpacing:"1px" }}>
-            {habilitado ? "✅ HABILITADO" : "❌ NO HABILITADO"}
+            {habilitado ? <><Icono nombre="ok" texto />HABILITADO</> : <><Icono nombre="mal" texto />NO HABILITADO</>}
           </div>
           {!habilitado && (
             <div style={{ fontSize:13, color:"#7a2a20", marginTop:4 }}>{MOTIVO_NO_HABILITADO[jugador.estado] || "No está habilitado para jugar"}</div>
@@ -123,7 +124,7 @@ export default function Verificar({ idJugador, embebido = false }) {
             <div style={{ width:"min(60%, 220px)", aspectRatio:"3 / 4", borderRadius:12, overflow:"hidden", border:"3px solid rgba(255,255,255,0.15)", background:"#2e5266", display:"flex", alignItems:"center", justifyContent:"center" }}>
               {jugador.fotoCarnetUrl
                 ? <img src={urlVisualizacion(jugador.fotoCarnetUrl, 400)} alt="foto" style={{ width:"100%", height:"100%", objectFit:"cover" }} />
-                : <span style={{ fontSize:48, opacity:0.3 }}>👤</span>}
+                : <span style={{ fontSize:48, opacity:0.3 }}><Icono nombre="persona" tam="1em" color="#8a9eaa" /></span>}
             </div>
 
             <div style={{ marginTop:14, background:"#c9a84c", color:"#1e3a4a", borderRadius:8, padding:"6px 22px", fontSize:15, fontWeight:700, textTransform:"uppercase", letterSpacing:"1.5px" }}>

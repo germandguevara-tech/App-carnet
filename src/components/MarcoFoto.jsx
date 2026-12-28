@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { createPortal } from "react-dom";
+import Icono from "./Icono";
 
 // Recuadro que se toca para cargar una foto en los formularios de inscripción.
 // - Sin galería permitida: abre directo la cámara.
@@ -42,11 +43,11 @@ export default function MarcoFoto({ titulo, camara, permitirGaleria, onArchivo, 
             style={{ background:"#f5f0e8", borderRadius:"18px 18px 0 0", width:"100%", maxWidth:480, boxSizing:"border-box", padding:"18px 16px calc(18px + env(safe-area-inset-bottom))", display:"flex", flexDirection:"column", gap:10 }}>
             <div style={{ textAlign:"center", fontSize:14, fontWeight:600, color:"#4a6070", marginBottom:2 }}>{titulo}</div>
             <label style={estiloOpcion}>
-              📷 Sacar foto
+              <Icono nombre="camara" texto color="#a8842c" />Sacar foto
               <input type="file" accept="image/*" capture={camara} onChange={elegir} style={{ display:"none" }} />
             </label>
             <label style={estiloOpcion}>
-              🖼️ Elegir de la galería
+              <Icono nombre="imagen" texto color="#a8842c" />Elegir de la galería
               <input type="file" accept="image/*" onChange={elegir} style={{ display:"none" }} />
             </label>
             <button type="button" onClick={() => setAbierto(false)} style={{ ...estiloOpcion, background:"transparent", border:"none", color:"#8a9eaa" }}>Cancelar</button>

@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { BrowserMultiFormatReader } from "@zxing/library";
 import Verificar from "../Verificar";
+import Icono from "../../components/Icono";
 
 export default function Verificador({ onVolver }) {
   const [escaneando, setEscaneando] = useState(false);
@@ -86,7 +87,7 @@ export default function Verificador({ onVolver }) {
       {!escaneando && !resultado && (
         <div style={{ display:"flex", flexDirection:"column", gap:"1rem" }}>
           <div style={{ background:"#fff8e1", border:"1.5px solid #f0c040", borderRadius:10, padding:"10px 14px", fontSize:13, color:"#7a5c00" }}>
-            📷 Escaneá el QR del carnet digital del jugador rival para verificar su identidad.
+            <Icono nombre="camara" texto />Escaneá el QR del carnet digital del jugador rival para verificar su identidad.
           </div>
           {camarasDisponibles.length > 1 && (
             <div>
@@ -104,7 +105,7 @@ export default function Verificador({ onVolver }) {
             onClick={iniciarEscaneo}
             style={{ width:"100%", background:"#1e3a4a", color:"white", border:"none", borderRadius:12, padding:"14px", fontSize:15, fontWeight:600, cursor:"pointer" }}
           >
-            📷 Escanear QR
+            <Icono nombre="camara" texto />Escanear QR
           </button>
           {error && <div style={{ color:"#c0392b", fontSize:13 }}>{error}</div>}
         </div>

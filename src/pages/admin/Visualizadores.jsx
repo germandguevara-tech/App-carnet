@@ -3,6 +3,7 @@ import { db, authSecondary, functions } from "../../firebase";
 import { collection, getDocs, doc, setDoc, updateDoc, deleteDoc, query, where } from "firebase/firestore";
 import { createUserWithEmailAndPassword, signOut } from "firebase/auth";
 import { httpsCallable } from "firebase/functions";
+import Icono from "../../components/Icono";
 
 function generarEmail(usuario) {
   return usuario.trim().toLowerCase()
@@ -148,10 +149,10 @@ function ModalCambiarPassword({ usuario, isMobile, onClose }) {
   }
 
   return (
-    <Modal titulo="🔑 Cambiar contraseña" onClose={onClose} bloqueado={loading} isMobile={isMobile} maxWidth={380} zIndex={1100}>
+    <Modal titulo={<><Icono nombre="llave" texto color="#a8842c" />Cambiar contraseña</>} onClose={onClose} bloqueado={loading} isMobile={isMobile} maxWidth={380} zIndex={1100}>
       <div style={{ fontSize:13, color:"#4a6070", marginBottom:"1rem" }}>{usuario.usuario || usuario.email}</div>
       {ok ? (
-        <div style={{ color:"#1a6e4a", fontSize:13, fontWeight:600 }}>✅ Contraseña actualizada correctamente.</div>
+        <div style={{ color:"#1a6e4a", fontSize:13, fontWeight:600 }}><Icono nombre="ok" texto />Contraseña actualizada correctamente.</div>
       ) : (
         <>
           <div style={{ marginBottom:12 }}>
@@ -194,7 +195,7 @@ function ModalEditar({ viz, torneos, isMobile, onClose }) {
   }
 
   return (
-    <Modal titulo="✏️ Editar visualizador" onClose={onClose} bloqueado={loading} isMobile={isMobile}>
+    <Modal titulo={<><Icono nombre="lapiz" texto color="#a8842c" />Editar visualizador</>} onClose={onClose} bloqueado={loading} isMobile={isMobile}>
       <div style={{ fontSize:13, color:"#4a6070", marginBottom:"1rem" }}>{viz.usuario || viz.email}</div>
       <CamposPermisos valores={valores} setValores={setValores} torneos={torneos} />
       {error && <div style={{ color:"#c0392b", fontSize:12, marginBottom:8 }}>{error}</div>}
@@ -248,7 +249,7 @@ function ModalNuevo({ torneos, isMobile, onClose, onCreado }) {
   }
 
   return (
-    <Modal titulo="👁️ Nuevo visualizador" onClose={onClose} bloqueado={loading} isMobile={isMobile} maxWidth={520}>
+    <Modal titulo={<><Icono nombre="ojo" texto color="#a8842c" />Nuevo visualizador</>} onClose={onClose} bloqueado={loading} isMobile={isMobile} maxWidth={520}>
       <div style={{ display:"grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap:12, marginBottom:"1rem" }}>
         <div>
           <label style={s.label}>Usuario</label>
@@ -317,8 +318,8 @@ export default function Visualizadores() {
           : (v.estadosVisibles || []).map(e => (
               <span key={e} style={{ background:"#f5f0e8", borderRadius:4, padding:"2px 8px", fontSize:11, color:"#1e3a4a" }}>{etiquetaEstado(e)}</span>
             ))}
-        {v.verCarnets && <span style={{ background:"#e8f5ee", borderRadius:4, padding:"2px 8px", fontSize:11, color:"#1a6e4a" }}>🪪 Carnets</span>}
-        {v.verDni !== false && <span style={{ background:"#e8f0fe", borderRadius:4, padding:"2px 8px", fontSize:11, color:"#2563eb" }}>📄 DNI</span>}
+        {v.verCarnets && <span style={{ background:"#e8f5ee", borderRadius:4, padding:"2px 8px", fontSize:11, color:"#1a6e4a" }}><Icono nombre="carnet" texto />Carnets</span>}
+        {v.verDni !== false && <span style={{ background:"#e8f0fe", borderRadius:4, padding:"2px 8px", fontSize:11, color:"#2563eb" }}><Icono nombre="carnet" texto />DNI</span>}
       </div>
     );
   }
@@ -326,10 +327,10 @@ export default function Visualizadores() {
   function Acciones({ v }) {
     return (
       <div style={{ display:"flex", gap:6, justifyContent: isMobile ? "flex-start" : "center", flexWrap:"wrap" }}>
-        <button style={s.btnSm("#1e3a4a")} onClick={() => setModalEditar(v)}>✏️ Editar</button>
-        <button style={s.btnSm("#4a6070")} onClick={() => setModalCambiarPass(v)} title="Cambiar contraseña">🔑</button>
-        <button style={s.btnSm("#25D366")} onClick={() => enviarWhatsapp(v)} title="Enviar acceso por WhatsApp">📲</button>
-        <button style={s.btnSm("#c0392b")} onClick={() => eliminar(v)} title="Eliminar">🗑️</button>
+        <button style={s.btnSm("#1e3a4a")} onClick={() => setModalEditar(v)}><Icono nombre="lapiz" texto />Editar</button>
+        <button style={s.btnSm("#4a6070")} onClick={() => setModalCambiarPass(v)} title="Cambiar contraseña"><Icono nombre="llave" tam="1.2em" color="currentColor" /></button>
+        <button style={s.btnSm("#25D366")} onClick={() => enviarWhatsapp(v)} title="Enviar acceso por WhatsApp"><Icono nombre="whatsapp" tam="1.2em" color="currentColor" /></button>
+        <button style={s.btnSm("#c0392b")} onClick={() => eliminar(v)} title="Eliminar"><Icono nombre="basura" tam="1.2em" color="currentColor" /></button>
       </div>
     );
   }
@@ -337,7 +338,7 @@ export default function Visualizadores() {
   return (
     <div>
       <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:"1.5rem", gap:8, flexWrap:"wrap" }}>
-        <div style={s.titulo}>👁️ Visualizadores</div>
+        <div style={s.titulo}><Icono nombre="ojo" tam={25} style={{ verticalAlign:"-4px", marginRight:8 }} />Visualizadores</div>
         <button style={s.btn} onClick={() => setMostrarNuevo(true)}>+ Nuevo visualizador</button>
       </div>
 

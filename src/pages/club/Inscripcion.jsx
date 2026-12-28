@@ -9,6 +9,7 @@ import CuadroError from "../../components/CuadroError";
 import { leerDatosDNI } from "../../utils/dni";
 import { verificarReglas, categoriasConCupoCompleto } from "../../utils/inscripcion";
 import { ordenarCategorias, sugerirCategoria } from "../../utils/categorias";
+import Icono from "../../components/Icono";
 
 const estilos = {
   btn: { width:"100%", background:"#1e3a4a", color:"white", border:"none", borderRadius:12, padding:"14px", fontSize:15, fontWeight:600, cursor:"pointer" },
@@ -271,7 +272,7 @@ export default function Inscripcion({ clubData, userData, torneoActivo, onVolver
   if (clubData && !puedeInscribir) {
     return (
       <div style={{ display:"flex", flexDirection:"column", alignItems:"center", gap:"1rem", padding:"2rem", textAlign:"center" }}>
-        <div style={{ fontSize:48 }}>🔒</div>
+        <div style={{ fontSize:48 }}><Icono nombre="candado" tam="1em" /></div>
         <div style={{ fontSize:18, fontWeight:600, color:"#1e3a4a" }}>Inscripción cerrada</div>
         <div style={{ fontSize:14, color:"#4a6070" }}>La inscripción no está habilitada en este momento.</div>
         <button style={{ background:"#8a9eaa", color:"white", border:"none", borderRadius:12, padding:"12px 24px", fontSize:14, fontWeight:600, cursor:"pointer" }} onClick={onVolver}>Volver</button>
@@ -329,7 +330,7 @@ export default function Inscripcion({ clubData, userData, torneoActivo, onVolver
             <div style={{ display:"flex", flexDirection:"column", gap:"1rem" }}>
               <div style={{ fontSize:14, fontWeight:600, color:"#1e3a4a" }}>Fotos del DNI</div>
               <div style={{ background:"#fff8e1", border:"1.5px solid #f0c040", borderRadius:10, padding:"10px 14px", fontSize:13, color:"#7a5c00" }}>
-                📌 Subí las dos fotos del DNI para continuar. El sistema intentará leer los datos automáticamente.
+                <Icono nombre="info" texto />Subí las dos fotos del DNI para continuar. El sistema intentará leer los datos automáticamente.
               </div>
               <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:10 }}>
                 <div>
@@ -340,7 +341,7 @@ export default function Inscripcion({ clubData, userData, torneoActivo, onVolver
                       <img src={fotoFrente} alt="DNI frente" style={{ width:"100%", aspectRatio:"85.6/54", objectFit:"cover", display:"block" }} />
                     ) : (
                       <div style={{ padding:"1.5rem 1rem", textAlign:"center" }}>
-                        <div style={{ fontSize:28 }}>📄</div>
+                        <div style={{ fontSize:28 }}><Icono nombre="carnet" tam="1em" /></div>
                         <div style={{ fontSize:12, color:"#8a9eaa", marginTop:4 }}>Tocar para subir</div>
                       </div>
                     )}
@@ -354,7 +355,7 @@ export default function Inscripcion({ clubData, userData, torneoActivo, onVolver
                       <img src={fotoDorso} alt="DNI dorso" style={{ width:"100%", aspectRatio:"85.6/54", objectFit:"cover", display:"block" }} />
                     ) : (
                       <div style={{ padding:"1.5rem 1rem", textAlign:"center" }}>
-                        <div style={{ fontSize:28 }}>🔄</div>
+                        <div style={{ fontSize:28 }}><Icono nombre="codigo" tam="1em" /></div>
                         <div style={{ fontSize:12, color:"#8a9eaa", marginTop:4 }}>Tocar para subir</div>
                       </div>
                     )}
@@ -415,7 +416,7 @@ export default function Inscripcion({ clubData, userData, torneoActivo, onVolver
             <div style={{ display:"flex", flexDirection:"column", gap:"1rem" }}>
               <div style={{ fontSize:14, fontWeight:600, color:"#1e3a4a" }}>Foto carnet</div>
               <div style={{ background:"#fff8e1", border:"1.5px solid #f0c040", borderRadius:10, padding:"10px 14px", fontSize:13, color:"#7a5c00" }}>
-                📸 Encuadrá el rostro — cara y hombros, fondo claro. Proporción 3×4.
+                <Icono nombre="camara" texto />Encuadrá el rostro — cara y hombros, fondo claro. Proporción 3×4.
               </div>
               <div style={{ display:"flex", justifyContent:"center" }}>
                 <MarcoFoto titulo="Foto carnet" camara="user" permitirGaleria={permitirGaleria} onArchivo={archivo => abrirCropper(archivo, "carnet")}

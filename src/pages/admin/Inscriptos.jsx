@@ -10,6 +10,7 @@ import ModalReporte from "./ModalReporte";
 import HistorialJugador from "./HistorialJugador";
 import { verificarReglas, rangoDeAnios, fueraDeRango } from "../../utils/inscripcion";
 import { cargarConfigGeneral, MOTIVOS_RECHAZO_DEFAULT } from "../../utils/config";
+import Icono from "../../components/Icono";
 
 const s = {
   titulo: { fontSize:22, fontWeight:600, color:"#1e3a4a", margin:0 },
@@ -33,8 +34,8 @@ const OPCIONES_ESTADO = [
   ["baja_solicitada", "Baja solicitada"],
   ["inactivo", "Inactivo"],
   ["reactivacion_solicitada", "Reactivación"],
-  ["duplicado_entre_clubes", "⚠️ Duplicado entre clubes"],
-  ["fuera_de_categoria", "⚠️ Fuera de categoría"],
+  ["duplicado_entre_clubes", "Duplicado entre clubes"],
+  ["fuera_de_categoria", "Fuera de categoría"],
 ];
 
 function EtiquetaEstado({ estado, grande }) {
@@ -443,7 +444,7 @@ export default function Inscriptos() {
     <div style={{ overflow:"hidden" }}>
       {/* Header */}
       <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:"1.5rem", flexWrap:"wrap", gap:8 }}>
-        <div style={s.titulo}>👥 Inscriptos</div>
+        <div style={s.titulo}><Icono nombre="personas" tam={25} style={{ verticalAlign:"-4px", marginRight:8 }} />Inscriptos</div>
         <div style={{ display:"flex", gap:8, alignItems:"center", flexWrap:"wrap" }}>
           {seleccionados.length > 0 && (
             <span style={{ fontSize:13, color:"#8a9eaa" }}>{seleccionados.length} sel.</span>
@@ -460,17 +461,17 @@ export default function Inscriptos() {
             {seleccionados.length === jugadores.length && jugadores.length > 0 ? "✗ Todos" : "✓ Todos"}
           </button>
           <button style={{ ...s.btn, background:"#1a6e4a" }} onClick={handleDescargarExcel}>
-            📥 {seleccionados.length > 0 ? `(${seleccionados.length})` : "Excel"}
+            <Icono nombre="descargar" texto />{seleccionados.length > 0 ? `(${seleccionados.length})` : "Excel"}
           </button>
           <button style={{ ...s.btn, background:"#7c3aed" }} onClick={() => setMostrarReporte(true)}>
-            🖨️ Reportes
+            <Icono nombre="impresora" texto />Reportes
           </button>
         </div>
       </div>
 
       {duplicados.length > 0 && (
         <div style={{ background:"#fdecea", border:"1.5px solid #c0392b", borderRadius:10, padding:"10px 16px", marginBottom:"1rem", fontSize:13, color:"#c0392b" }}>
-          ⚠️ {duplicados.length} jugador{duplicados.length > 1 ? "es" : ""} inscripto{duplicados.length > 1 ? "s" : ""} en más de un club: DNI {duplicados.join(", ")}
+          <Icono nombre="alerta" texto />{duplicados.length} jugador{duplicados.length > 1 ? "es" : ""} inscripto{duplicados.length > 1 ? "s" : ""} en más de un club: DNI {duplicados.join(", ")}
         </div>
       )}
 
@@ -545,11 +546,11 @@ export default function Inscriptos() {
                 <div style={{ width:32, height:32, borderRadius:"50%", overflow:"hidden", background:"#f5f0e8", flexShrink:0, display:"flex", alignItems:"center", justifyContent:"center" }}>
                   {j.fotoCarnetUrl
                     ? <img src={urlVisualizacion(j.fotoCarnetUrl)} style={{ width:"100%", height:"100%", objectFit:"cover" }} />
-                    : <span style={{ fontSize:14 }}>👤</span>}
+                    : <span style={{ fontSize:14 }}><Icono nombre="persona" tam="1em" color="#8a9eaa" /></span>}
                 </div>
                 <div style={{ flex:1, fontWeight:600, fontSize:14, color:"#1e3a4a", minWidth:0, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap", textTransform:"uppercase" }}>
                   {duplicados.includes(j.dni) && (
-                    <span title={`También en: ${(duplicadosInfo[j.dni]||[]).filter(cid=>cid!==j.clubId).map(cid=>getNombreClub(cid)).join(", ")}`} style={{ color:"#c0392b", marginRight:4, cursor:"help" }}>⚠️</span>
+                    <span title={`También en: ${(duplicadosInfo[j.dni]||[]).filter(cid=>cid!==j.clubId).map(cid=>getNombreClub(cid)).join(", ")}`} style={{ color:"#c0392b", marginRight:4, cursor:"help" }}><Icono nombre="alerta" tam="1.2em" color="currentColor" /></span>
                   )}
                   {j.apellido}, {j.nombre}
                 </div>
@@ -611,7 +612,7 @@ export default function Inscriptos() {
                   </td>
                   <td style={s.td}>
                     <div style={{ width:32, height:43, borderRadius:4, overflow:"hidden", background:"#f5f0e8", display:"flex", alignItems:"center", justifyContent:"center" }}>
-                      {j.fotoCarnetUrl ? <img src={urlVisualizacion(j.fotoCarnetUrl)} style={{ width:"100%", height:"100%", objectFit:"cover" }} /> : <span style={{ fontSize:14 }}>👤</span>}
+                      {j.fotoCarnetUrl ? <img src={urlVisualizacion(j.fotoCarnetUrl)} style={{ width:"100%", height:"100%", objectFit:"cover" }} /> : <span style={{ fontSize:14 }}><Icono nombre="persona" tam="1em" color="#8a9eaa" /></span>}
                     </div>
                   </td>
                   <td style={{ ...s.td, fontWeight:600, wordBreak:"break-word", textTransform:"uppercase" }}>
@@ -619,7 +620,7 @@ export default function Inscriptos() {
                       <span
                         title={`También en: ${(duplicadosInfo[j.dni] || []).filter(cid => cid !== j.clubId).map(cid => getNombreClub(cid)).join(", ")}`}
                         style={{ color:"#c0392b", marginRight:4, cursor:"help" }}
-                      >⚠️</span>
+                      ><Icono nombre="alerta" tam="1em" color="currentColor" /></span>
                     )}
                     {j.apellido}, {j.nombre}
                   </td>
@@ -674,7 +675,7 @@ export default function Inscriptos() {
               <div style={{ display:"flex", alignItems:"center", gap:8 }}>
                 <button onClick={() => setVerHistorial(true)} title="Historial del jugador"
                   style={{ background:"none", border:"1px solid #c9a84c", borderRadius:6, padding:"3px 10px", fontSize:12, color:"#c9a84c", cursor:"pointer", whiteSpace:"nowrap" }}>
-                  🕘 Historial
+                  <Icono nombre="historial" texto />Historial
                 </button>
                 <button onClick={cerrarDetalle} style={{ background:"none", border:"none", fontSize:22, cursor:"pointer", color:"#8a9eaa" }}>×</button>
               </div>
@@ -688,7 +689,7 @@ export default function Inscriptos() {
                     onClick={() => jugadorSeleccionado.fotoCarnetUrl && window.open(jugadorSeleccionado.fotoCarnetUrl, "_blank")}>
                     {jugadorSeleccionado.fotoCarnetUrl ? (
                       <img src={urlVisualizacion(jugadorSeleccionado.fotoCarnetUrl)} style={{ maxWidth:"100%", maxHeight:"100%", objectFit:"contain" }} />
-                    ) : <span style={{ fontSize:32 }}>👤</span>}
+                    ) : <span style={{ fontSize:32 }}><Icono nombre="persona" tam="1em" color="#8a9eaa" /></span>}
                   </div>
                 </div>
 
@@ -716,7 +717,7 @@ export default function Inscriptos() {
                   <div style={{ fontSize:11, color:"#8a9eaa", fontWeight:600, textTransform:"uppercase" }}>Datos</div>
                   <button onClick={() => { setEditando(!editando); setDatosEdit({ apellido:jugadorSeleccionado.apellido, nombre:jugadorSeleccionado.nombre, dni:jugadorSeleccionado.dni, fechaNacimiento:jugadorSeleccionado.fechaNacimiento, categoria:jugadorSeleccionado.categoria }); }}
                     style={{ background:"none", border:"1px solid #c9a84c", borderRadius:6, padding:"3px 10px", fontSize:11, color:"#c9a84c", cursor:"pointer" }}>
-                    {editando ? "Cancelar" : "✏️ Editar"}
+                    {editando ? "Cancelar" : <><Icono nombre="lapiz" texto />Editar</>}
                   </button>
                 </div>
                 {!editando ? (
@@ -833,7 +834,7 @@ export default function Inscriptos() {
                   onClick={() => setConfirmandoEliminar(true)}
                   style={{ background:"none", border:"1.5px solid #c0392b", borderRadius:8, padding:"8px 16px", color:"#c0392b", fontSize:13, fontWeight:600, cursor:"pointer" }}
                 >
-                  🗑️ Eliminar jugador
+                  <Icono nombre="basura" texto />Eliminar jugador
                 </button>
               ) : (
                 <div style={{ background:"#fdecea", borderRadius:10, padding:"14px 16px" }}>
@@ -845,7 +846,7 @@ export default function Inscriptos() {
                   </div>
                   {["habilitado", "inactivo", "baja_solicitada", "reactivacion_solicitada"].includes(jugadorSeleccionado.estado) && (
                     <div style={{ fontSize:12, color:"#7a5c00", background:"#fff8e1", border:"1px solid #f0c040", borderRadius:8, padding:"8px 12px", marginBottom:12 }}>
-                      ⚠️ Si lo eliminás, va a poder ficharse en cualquier club, aunque el torneo no permita pases. Si se fue del club, usá la baja (estado inactivo).
+                      <Icono nombre="alerta" texto />Si lo eliminás, va a poder ficharse en cualquier club, aunque el torneo no permita pases. Si se fue del club, usá la baja (estado inactivo).
                     </div>
                   )}
                   <div style={{ display:"flex", gap:8 }}>

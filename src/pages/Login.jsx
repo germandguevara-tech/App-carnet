@@ -3,6 +3,7 @@ import { auth, db } from "../firebase";
 import { signInWithEmailAndPassword, signOut } from "firebase/auth";
 import { collection, query, where, getDocs } from "firebase/firestore";
 import { useNavigate } from "react-router-dom";
+import Icono from "../components/Icono";
 
 export default function Login() {
   const [usuario, setUsuario] = useState("");
@@ -73,7 +74,7 @@ export default function Login() {
         <form onSubmit={handleLogin} style={{ padding:"2rem" }}>
           {sessionStorage.getItem("volverA")?.startsWith("/verificar/") && (
             <div style={{ background:"#e8f0fe", border:"1px solid #b8cdf5", borderRadius:10, padding:"10px 14px", fontSize:13, color:"#1e3a4a", marginBottom:16 }}>
-              🔍 Para ver el carnet escaneado tenés que iniciar sesión con tu usuario de App-Carnet.
+              <Icono nombre="qr" texto />Para ver el carnet escaneado tenés que iniciar sesión con tu usuario de App-Carnet.
             </div>
           )}
           <div style={{ marginBottom:16 }}>

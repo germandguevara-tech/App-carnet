@@ -9,6 +9,7 @@ import Inscripcion from "./Inscripcion";
 import MisJugadores from "./MisJugadores";
 import Carnets from "./Carnets";
 import Verificador from "./Verificador";
+import Icono from "../../components/Icono";
 
 export default function ClubDashboard() {
   const [tab, setTab] = useState("inicio");
@@ -102,7 +103,7 @@ export default function ClubDashboard() {
                   <div style={{ fontSize:15, fontWeight:600, color:"#1e3a4a" }}>{torneoNombre || "—"}</div>
                 </div>
                 <span style={{ background: puedeInscribir ? "#e8f5ee" : "#fdecea", color: puedeInscribir ? "#1a6e4a" : "#c0392b", borderRadius:8, padding:"5px 10px", fontSize:12, fontWeight:600, whiteSpace:"nowrap" }}>
-                  {puedeInscribir ? (torneoActivo ? "🟢 Inscripción abierta" : "🟢 Inscripción especial") : "🔒 Inscripción cerrada"}
+                  {puedeInscribir ? (torneoActivo ? <><Icono nombre="ok" texto />Inscripción abierta</> : <><Icono nombre="ok" texto />Inscripción especial</>) : <><Icono nombre="candado" texto />Inscripción cerrada</>}
                 </span>
               </div>
             )}
@@ -126,7 +127,7 @@ export default function ClubDashboard() {
               </button>
             )}
             <button onClick={() => setTab("jugadores")} style={{ width:"100%", background:"white", color:"#1e3a4a", border:"1.5px solid #1e3a4a", borderRadius:14, padding:"14px", fontSize:15, fontWeight:600, cursor:"pointer", marginBottom:"1rem", display:"flex", alignItems:"center", justifyContent:"center", gap:8 }}>
-              👥 Ver mis jugadores
+              <Icono nombre="personas" texto color="#a8842c" />Ver mis jugadores
             </button>
             <button
               onClick={() => {
@@ -136,11 +137,11 @@ export default function ClubDashboard() {
                 window.open(`https://wa.me/?text=${msg}`, "_blank");
               }}
               style={{ width:"100%", background: puedeInscribir ? "#25D366" : "#8a9eaa", color:"white", border:"none", borderRadius:14, padding:"14px", fontSize:15, fontWeight:600, cursor:"pointer", marginBottom:"1rem", display:"flex", alignItems:"center", justifyContent:"center", gap:8 }}>
-              📲 Compartir link de inscripción
+              <Icono nombre="whatsapp" texto />Compartir link de inscripción
             </button>
             {verCarnets && (
               <button onClick={() => setTab("carnets")} style={{ width:"100%", background:"#c9a84c", color:"white", border:"none", borderRadius:14, padding:"14px", fontSize:15, fontWeight:600, cursor:"pointer", display:"flex", alignItems:"center", justifyContent:"center", gap:8 }}>
-                🪪 Carnets digitales
+                <Icono nombre="carnet" texto />Carnets digitales
               </button>
             )}
           </div>
@@ -186,14 +187,14 @@ export default function ClubDashboard() {
       {tab !== "carnets" && (
         <div style={{ position:"fixed", bottom:0, left:0, right:0, background:"white", borderTop:"1px solid #ede5d5", display:"flex", padding:"8px 0 12px" }}>
           {[
-            { id:"inicio", icon:"🏠", label:"Inicio" },
-            ...((torneoActivo === true || clubData?.inscripcionEspecial === true) ? [{ id:"inscripcion", icon:"➕", label:"Inscribir" }] : []),
-            { id:"jugadores", icon:"👥", label:"Jugadores" },
-            ...(verCarnets ? [{ id:"carnets", icon:"🪪", label:"Carnets" }] : []),
-            { id:"verificar", icon:"🔍", label:"Verificar" },
+            { id:"inicio", icon:"casa", label:"Inicio" },
+            ...((torneoActivo === true || clubData?.inscripcionEspecial === true) ? [{ id:"inscripcion", icon:"personaMas", label:"Inscribir" }] : []),
+            { id:"jugadores", icon:"personas", label:"Jugadores" },
+            ...(verCarnets ? [{ id:"carnets", icon:"carnet", label:"Carnets" }] : []),
+            { id:"verificar", icon:"qr", label:"Verificar" },
           ].map(item => (
             <button key={item.id} onClick={() => { if(item.id === "inscripcion") setJugadorAReinscribir(null); setTab(item.id); }} style={{ flex:1, display:"flex", flexDirection:"column", alignItems:"center", gap:3, background:"none", border:"none", cursor:"pointer", padding:4 }}>
-              <span style={{ fontSize:20, opacity: tab === item.id ? 1 : 0.4 }}>{item.icon}</span>
+              <Icono nombre={item.icon} tam={23} style={{ opacity: tab === item.id ? 1 : 0.5 }} />
               <span style={{ fontSize:10, color: tab === item.id ? "#1e3a4a" : "#8a9eaa", fontWeight: tab === item.id ? 600 : 400 }}>{item.label}</span>
             </button>
           ))}

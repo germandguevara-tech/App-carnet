@@ -3,6 +3,7 @@ import { db } from "../../firebase";
 import { collection, addDoc, getDocs, doc, deleteDoc, updateDoc, query, where, writeBatch } from "firebase/firestore";
 import { nombresArchivosGuardados } from "../../utils/drive";
 import { ordenarCategorias } from "../../utils/categorias";
+import Icono from "../../components/Icono";
 
 const s = {
   titulo: { fontSize:22, fontWeight:600, color:"#1e3a4a", margin:0 },
@@ -83,7 +84,7 @@ function ModalCategoria({ categoria, categorias, isMobile, onClose, onGuardado }
       style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.5)", display:"flex", alignItems: isMobile ? "flex-end" : "center", justifyContent:"center", zIndex:1000 }}>
       <div style={{ background:"white", borderRadius: isMobile ? "16px 16px 0 0" : 16, padding: isMobile ? "1.5rem 1.25rem" : "2rem", width:"100%", maxWidth:420, boxSizing:"border-box" }}>
         <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:"1.25rem" }}>
-          <div style={{ fontSize:16, fontWeight:600, color:"#1e3a4a" }}>{esNueva ? "📋 Nueva categoría" : "✏️ Editar categoría"}</div>
+          <div style={{ fontSize:16, fontWeight:600, color:"#1e3a4a" }}>{esNueva ? <><Icono nombre="lista" texto color="#a8842c" />Nueva categoría</> : <><Icono nombre="lapiz" texto color="#a8842c" />Editar categoría</>}</div>
           <button onClick={onClose} disabled={guardando} style={{ background:"none", border:"none", fontSize:22, cursor:"pointer", color:"#8a9eaa" }}>×</button>
         </div>
         <div style={{ marginBottom:12 }}>
@@ -145,7 +146,7 @@ export default function Categorias() {
   return (
     <div>
       <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:"1.5rem" }}>
-        <div style={s.titulo}>📋 Categorías</div>
+        <div style={s.titulo}><Icono nombre="lista" tam={25} style={{ verticalAlign:"-4px", marginRight:8 }} />Categorías</div>
         <button style={s.btn} onClick={() => setModal({ categoria: null })}>+ Nueva categoría</button>
       </div>
 

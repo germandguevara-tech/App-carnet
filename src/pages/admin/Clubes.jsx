@@ -4,6 +4,7 @@ import { collection, addDoc, getDocs, doc, setDoc, updateDoc, deleteDoc, orderBy
 import { createUserWithEmailAndPassword, signOut } from "firebase/auth";
 import { httpsCallable } from "firebase/functions";
 import { subirFotoADrive, urlVisualizacion, eliminarArchivosDeDrive, idDeUrlDrive, renombrarCarpetaEnDrive, renombrarArchivoPorId } from "../../utils/drive";
+import Icono from "../../components/Icono";
 
 const s = {
   titulo: { fontSize:22, fontWeight:600, color:"#1e3a4a", margin:0 },
@@ -87,28 +88,28 @@ function MenuAcciones({ club, torneo, mostrarInscripcionEspecial, abierto, onAbr
       {abierto && (
         <div style={{ position:"absolute", top:"calc(100% + 4px)", right:0, background:"white", borderRadius:10, boxShadow:"0 4px 16px rgba(0,0,0,0.18)", border:"1px solid #ede5d5", minWidth:190, zIndex:50, overflow:"hidden" }}>
           <div style={itemStyle} onClick={() => { onUsuarios(); onCerrar(); }}>
-            <span>👥 Usuarios</span>
+            <span><Icono nombre="personas" texto />Usuarios</span>
           </div>
           <div style={itemStyle} onClick={e => e.stopPropagation()}>
-            <span>🖼️ Galería</span>
+            <span><Icono nombre="imagen" texto />Galería</span>
             {torneo?.permitirGaleria === true
               ? <PorTorneo texto="✓ Por torneo" />
               : <Switch value={club.permitirGaleria} onChange={() => onToggle(club.id, "permitirGaleria", club.permitirGaleria)} />}
           </div>
           <div style={itemStyle} onClick={e => e.stopPropagation()}>
-            <span>🪪 Carnets</span>
+            <span><Icono nombre="carnet" texto />Carnets</span>
             {torneo?.carnetsActivos === false
               ? <PorTorneo texto="Apagados en torneo" />
               : <Switch value={club.carnetsActivos !== false} onChange={() => onToggle(club.id, "carnetsActivos", club.carnetsActivos !== false)} />}
           </div>
           {mostrarInscripcionEspecial && (
             <div style={itemStyle} onClick={e => e.stopPropagation()}>
-              <span>⭐ Insc. especial</span>
+              <span><Icono nombre="estrella" texto />Insc. especial</span>
               <Switch value={club.inscripcionEspecial === true} onChange={() => onToggle(club.id, "inscripcionEspecial", club.inscripcionEspecial === true)} />
             </div>
           )}
           <div style={itemStyle} onClick={() => { onWhatsapp(); onCerrar(); }}>
-            <span>📱 Enviar WhatsApp</span>
+            <span><Icono nombre="whatsapp" texto />Enviar WhatsApp</span>
           </div>
         </div>
       )}
@@ -139,12 +140,12 @@ function ModalCambiarPassword({ usuario, onClose }) {
     <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.6)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:1100 }}>
       <div style={{ background:"white", borderRadius:16, padding:"2rem", width:"100%", maxWidth:380 }}>
         <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:"1.25rem" }}>
-          <div style={{ fontSize:16, fontWeight:600, color:"#1e3a4a" }}>🔑 Cambiar contraseña</div>
+          <div style={{ fontSize:16, fontWeight:600, color:"#1e3a4a" }}><Icono nombre="llave" texto color="#a8842c" />Cambiar contraseña</div>
           <button onClick={onClose} style={{ background:"none", border:"none", fontSize:22, cursor:"pointer", color:"#8a9eaa" }}>×</button>
         </div>
         <div style={{ fontSize:13, color:"#4a6070", marginBottom:"1rem" }}>{usuario.usuario || usuario.email}</div>
         {ok ? (
-          <div style={{ color:"#1a6e4a", fontSize:13, fontWeight:600 }}>✅ Contraseña actualizada correctamente.</div>
+          <div style={{ color:"#1a6e4a", fontSize:13, fontWeight:600 }}><Icono nombre="ok" texto />Contraseña actualizada correctamente.</div>
         ) : (
           <>
             <div style={{ marginBottom:12 }}>
@@ -215,7 +216,7 @@ function ModalUsuarios({ club, onClose, torneos }) {
     <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.5)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:1000 }}>
       <div style={{ background:"white", borderRadius:16, padding:"2rem", width:"100%", maxWidth:560, maxHeight:"80vh", overflowY:"auto" }}>
         <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:"1.25rem" }}>
-          <div style={{ fontSize:18, fontWeight:600, color:"#1e3a4a" }}>👥 Usuarios — {club.nombre}</div>
+          <div style={{ fontSize:18, fontWeight:600, color:"#1e3a4a" }}><Icono nombre="personas" texto color="#a8842c" />Usuarios — {club.nombre}</div>
           <button onClick={onClose} style={{ background:"none", border:"none", fontSize:22, cursor:"pointer", color:"#8a9eaa" }}>×</button>
         </div>
 
@@ -246,7 +247,7 @@ function ModalUsuarios({ club, onClose, torneos }) {
               </div>
             </div>
             <div style={{ display:"flex", alignItems:"center", gap:8 }}>
-              <button style={s.btnSm("#4a6070")} onClick={() => setModalCambiarPass(u)}>🔑 Contraseña</button>
+              <button style={s.btnSm("#4a6070")} onClick={() => setModalCambiarPass(u)}><Icono nombre="llave" texto />Contraseña</button>
               <Switch value={u.activo !== false} onChange={() => toggleActivo(u.docId, u.activo !== false)} />
             </div>
           </div>
@@ -380,7 +381,7 @@ function ModalEditarClub({ club, torneos, onClose }) {
     <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.5)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:1000 }}>
       <div style={{ background:"white", borderRadius:16, padding:"2rem", width:"100%", maxWidth:400 }}>
         <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:"1.25rem" }}>
-          <div style={{ fontSize:16, fontWeight:600, color:"#1e3a4a" }}>✏️ Editar club</div>
+          <div style={{ fontSize:16, fontWeight:600, color:"#1e3a4a" }}><Icono nombre="lapiz" texto color="#a8842c" />Editar club</div>
           <button onClick={onClose} style={{ background:"none", border:"none", fontSize:22, cursor:"pointer", color:"#8a9eaa" }}>×</button>
         </div>
 
@@ -414,7 +415,7 @@ function ModalEditarClub({ club, torneos, onClose }) {
           </button>
           <button style={{ ...s.btn, background:"#8a9eaa" }} onClick={onClose}>Cancelar</button>
           <button style={{ ...s.btn, background:"white", color:"#c0392b", border:"1.5px solid #c0392b", marginLeft:"auto" }} onClick={eliminar} disabled={loading}>
-            🗑️ Eliminar club
+            <Icono nombre="basura" texto />Eliminar club
           </button>
         </div>
       </div>
@@ -539,7 +540,7 @@ export default function Clubes() {
   return (
     <div>
       <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:"1.5rem" }}>
-        <div style={s.titulo}>🏟️ Clubes</div>
+        <div style={s.titulo}><Icono nombre="escudo" tam={25} style={{ verticalAlign:"-4px", marginRight:8 }} />Clubes</div>
         <button style={s.btn} onClick={() => { setError(""); setMostrarForm(true); }}>+ Nuevo club</button>
       </div>
 
@@ -548,7 +549,7 @@ export default function Clubes() {
           style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.5)", display:"flex", alignItems: isMobile ? "flex-end" : "center", justifyContent:"center", zIndex:1000 }}>
         <div style={{ background:"white", borderRadius: isMobile ? "16px 16px 0 0" : 16, padding: isMobile ? "1.5rem 1.25rem" : "2rem", width:"100%", maxWidth:520, maxHeight:"90vh", overflowY:"auto", boxSizing:"border-box" }}>
           <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:"1.25rem" }}>
-            <div style={{ fontSize:16, fontWeight:600, color:"#1e3a4a" }}>🏟️ Nuevo club</div>
+            <div style={{ fontSize:16, fontWeight:600, color:"#1e3a4a" }}><Icono nombre="escudo" texto color="#a8842c" />Nuevo club</div>
             <button onClick={cerrarForm} disabled={loading} style={{ background:"none", border:"none", fontSize:22, cursor:"pointer", color:"#8a9eaa" }}>×</button>
           </div>
           <div style={{ display:"grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap:12, marginBottom:12 }}>
@@ -593,7 +594,7 @@ export default function Clubes() {
       )}
 
       <div style={{ display:"flex", gap:12, marginBottom:"1rem" }}>
-        <input style={{ ...s.inputSm, flex:1 }} placeholder="🔍 Buscar club..." value={busqueda} onChange={e => setBusqueda(e.target.value)} />
+        <input style={{ ...s.inputSm, flex:1 }} placeholder="Buscar club..." value={busqueda} onChange={e => setBusqueda(e.target.value)} />
         <select style={s.inputSm} value={torneoFiltro} onChange={e => setTorneoFiltro(e.target.value)}>
           <option value="">Todos los torneos</option>
           {torneos.map(t => <option key={t.id} value={t.id}>{t.nombre}</option>)}
@@ -616,7 +617,7 @@ export default function Clubes() {
               {c.logoUrl ? (
                 <img src={urlVisualizacion(c.logoUrl, 80)} style={{ width:32, height:32, borderRadius:"50%", objectFit:"cover", flexShrink:0 }} />
               ) : (
-                <div style={{ width:32, height:32, borderRadius:"50%", background:"#f5f0e8", display:"flex", alignItems:"center", justifyContent:"center", fontSize:16, flexShrink:0 }}>🏟️</div>
+                <div style={{ width:32, height:32, borderRadius:"50%", background:"#f5f0e8", display:"flex", alignItems:"center", justifyContent:"center", fontSize:16, flexShrink:0 }}><Icono nombre="escudo" tam="1em" /></div>
               )}
               <div style={{ flex:1, minWidth:0 }}>
                 <div style={{ display:"flex", alignItems:"center", gap:4 }}>
@@ -625,7 +626,7 @@ export default function Clubes() {
                     onClick={() => setModalEditar(c)}
                     title="Editar nombre"
                     style={{ background:"none", border:"none", cursor:"pointer", fontSize:11, color:"#8a9eaa", padding:"2px", lineHeight:1, flexShrink:0 }}
-                  >✏️</button>
+                  ><Icono nombre="lapiz" tam="1.2em" color="currentColor" /></button>
                 </div>
                 <div style={{ fontSize:11, color:"#8a9eaa", overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{getNombreTorneo(c.torneoId)}</div>
               </div>
@@ -668,14 +669,14 @@ export default function Clubes() {
                       {c.logoUrl ? (
                         <img src={urlVisualizacion(c.logoUrl, 80)} style={{ width:32, height:32, borderRadius:"50%", objectFit:"cover", flexShrink:0 }} />
                       ) : (
-                        <div style={{ width:32, height:32, borderRadius:"50%", background:"#f5f0e8", display:"flex", alignItems:"center", justifyContent:"center", fontSize:16, flexShrink:0 }}>🏟️</div>
+                        <div style={{ width:32, height:32, borderRadius:"50%", background:"#f5f0e8", display:"flex", alignItems:"center", justifyContent:"center", fontSize:16, flexShrink:0 }}><Icono nombre="escudo" tam="1em" /></div>
                       )}
                       {c.nombre}
                       <button
                         onClick={() => setModalEditar(c)}
                         title="Editar nombre"
                         style={{ background:"none", border:"none", cursor:"pointer", fontSize:12, color:"#8a9eaa", padding:"2px 4px", lineHeight:1 }}
-                      >✏️</button>
+                      ><Icono nombre="lapiz" tam="1.2em" color="currentColor" /></button>
                     </div>
                   </td>
                   <td style={s.td}>{getNombreTorneo(c.torneoId)}</td>
@@ -705,11 +706,11 @@ export default function Clubes() {
                     </div>
                   </td>
                   <td style={{ ...s.td, textAlign:"center" }}>
-                    <button style={s.btnSm("#1e3a4a")} onClick={() => setModalUsuarios(c)}>👤 Usuarios</button>
+                    <button style={s.btnSm("#1e3a4a")} onClick={() => setModalUsuarios(c)}><Icono nombre="persona" texto />Usuarios</button>
                   </td>
                   <td style={{ ...s.td, textAlign:"center" }}>
                     <button onClick={() => enviarWhatsapp(c)} style={{ background:"#25D366", color:"white", border:"none", borderRadius:8, padding:"6px 14px", fontSize:12, fontWeight:600, cursor:"pointer" }}>
-                      📲 Enviar
+                      <Icono nombre="whatsapp" texto />Enviar
                     </button>
                   </td>
                 </tr>

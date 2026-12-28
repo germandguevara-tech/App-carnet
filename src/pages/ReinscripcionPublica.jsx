@@ -9,6 +9,7 @@ import MarcoFoto from "../components/MarcoFoto";
 import CuadroError from "../components/CuadroError";
 import { leerDatosDNI } from "../utils/dni";
 import { ordenarCategorias, sugerirCategoria } from "../utils/categorias";
+import Icono from "../components/Icono";
 
 // Los formularios públicos no tienen sesión: leen y guardan a través de Cloud Functions
 const formularioPublico = httpsCallable(functions, "formularioPublico");
@@ -205,15 +206,15 @@ export default function ReinscripcionPublica() {
     <div style={{ minHeight:"100vh", background:"#f5f0e8", display:"flex", alignItems:"center", justifyContent:"center", fontFamily:"sans-serif", padding:"2rem" }}>
       <div style={{ textAlign:"center" }}>
         {linkInvalido === "pendiente" ? (<>
-          <div style={{ fontSize:48, marginBottom:"1rem" }}>⏳</div>
+          <div style={{ fontSize:48, marginBottom:"1rem" }}><Icono nombre="reloj" tam="1em" /></div>
           <div style={{ fontSize:18, fontWeight:600, color:"#1e3a4a", marginBottom:8 }}>Reinscripción ya enviada</div>
           <div style={{ fontSize:14, color:"#4a6070" }}>Tu reinscripción ya fue enviada y está pendiente de revisión.</div>
         </>) : linkInvalido === "habilitado" ? (<>
-          <div style={{ fontSize:48, marginBottom:"1rem" }}>✅</div>
+          <div style={{ fontSize:48, marginBottom:"1rem" }}><Icono nombre="ok" tam="1em" color="#1a6e4a" /></div>
           <div style={{ fontSize:18, fontWeight:600, color:"#1a6e4a", marginBottom:8 }}>Ya estás habilitado</div>
           <div style={{ fontSize:14, color:"#4a6070" }}>Tu inscripción ya fue aprobada. No hace falta hacer nada más.</div>
         </>) : (<>
-          <div style={{ fontSize:48, marginBottom:"1rem" }}>🔒</div>
+          <div style={{ fontSize:48, marginBottom:"1rem" }}><Icono nombre="candado" tam="1em" /></div>
           <div style={{ fontSize:18, fontWeight:600, color:"#1e3a4a", marginBottom:8 }}>Link no válido</div>
           <div style={{ fontSize:14, color:"#4a6070" }}>Este link no es válido o ya fue utilizado. Consultá con tu club.</div>
         </>)}
@@ -224,7 +225,7 @@ export default function ReinscripcionPublica() {
   if (inscripcionCerrada) return (
     <div style={{ minHeight:"100vh", background:"#f5f0e8", display:"flex", alignItems:"center", justifyContent:"center", fontFamily:"sans-serif", padding:"2rem" }}>
       <div style={{ textAlign:"center" }}>
-        <div style={{ fontSize:48, marginBottom:"1rem" }}>🔒</div>
+        <div style={{ fontSize:48, marginBottom:"1rem" }}><Icono nombre="candado" tam="1em" /></div>
         <div style={{ fontSize:18, fontWeight:600, color:"#1e3a4a", marginBottom:8 }}>Inscripción cerrada</div>
         <div style={{ fontSize:14, color:"#4a6070" }}>La inscripción está cerrada. Consultá con tu club para más información.</div>
       </div>
@@ -279,7 +280,7 @@ export default function ReinscripcionPublica() {
 
         {jugadorData?.motivoRechazo && (
           <div style={{ background:"#fdecea", border:"1.5px solid #c0392b", borderRadius:10, padding:"10px 14px", fontSize:13, color:"#c0392b", marginBottom:"1rem" }}>
-            ❌ Motivo de rechazo: {jugadorData.motivoRechazo}
+            <Icono nombre="mal" texto />Motivo de rechazo: {jugadorData.motivoRechazo}
           </div>
         )}
 
@@ -309,7 +310,7 @@ export default function ReinscripcionPublica() {
             {paso === 1 && (
               <div style={{ display:"flex", flexDirection:"column", gap:"1rem" }}>
                 <div style={{ background:"#fff8e1", border:"1.5px solid #f0c040", borderRadius:10, padding:"10px 14px", fontSize:13, color:"#7a5c00" }}>
-                  📌 Subí las dos fotos de tu DNI. El sistema leerá los datos automáticamente.
+                  <Icono nombre="info" texto />Subí las dos fotos de tu DNI. El sistema leerá los datos automáticamente.
                 </div>
                 <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:10 }}>
                   <div>
@@ -320,7 +321,7 @@ export default function ReinscripcionPublica() {
                         <img src={fotoFrente} alt="DNI frente" style={{ width:"100%", aspectRatio:"85.6/54", objectFit:"cover", display:"block" }} />
                       ) : (
                         <div style={{ padding:"1.5rem 1rem", textAlign:"center" }}>
-                          <div style={{ fontSize:28 }}>📄</div>
+                          <div style={{ fontSize:28 }}><Icono nombre="carnet" tam="1em" /></div>
                           <div style={{ fontSize:12, color:"#8a9eaa", marginTop:4 }}>Tocar para subir</div>
                         </div>
                       )}
@@ -334,7 +335,7 @@ export default function ReinscripcionPublica() {
                         <img src={fotoDorso} alt="DNI dorso" style={{ width:"100%", aspectRatio:"85.6/54", objectFit:"cover", display:"block" }} />
                       ) : (
                         <div style={{ padding:"1.5rem 1rem", textAlign:"center" }}>
-                          <div style={{ fontSize:28 }}>🔄</div>
+                          <div style={{ fontSize:28 }}><Icono nombre="codigo" tam="1em" /></div>
                           <div style={{ fontSize:12, color:"#8a9eaa", marginTop:4 }}>Tocar para subir</div>
                         </div>
                       )}
@@ -383,7 +384,7 @@ export default function ReinscripcionPublica() {
               <div style={{ display:"flex", flexDirection:"column", gap:"1rem" }}>
                 <div style={{ fontSize:14, fontWeight:600, color:"#1e3a4a" }}>Foto carnet</div>
                 <div style={{ background:"#fff8e1", border:"1.5px solid #f0c040", borderRadius:10, padding:"10px 14px", fontSize:13, color:"#7a5c00" }}>
-                  📸 Sacate una foto de frente, cara y hombros, fondo claro.
+                  <Icono nombre="camara" texto />Sacate una foto de frente, cara y hombros, fondo claro.
                 </div>
                 <div style={{ display:"flex", justifyContent:"center" }}>
                   <MarcoFoto titulo="Foto carnet" camara="user" permitirGaleria={permitirGaleria} onArchivo={archivo => abrirCropper(archivo, "carnet")}

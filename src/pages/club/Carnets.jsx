@@ -3,6 +3,7 @@ import { db } from "../../firebase";
 import { collection, getDocs, getDoc, doc, query, where } from "firebase/firestore";
 import CarnetCard from "../../components/CarnetCard";
 import { ordenarNombresCategorias } from "../../utils/categorias";
+import Icono from "../../components/Icono";
 
 export default function Carnets({ userData, onVolver }) {
   const [jugadores, setJugadores] = useState([]);
@@ -73,7 +74,7 @@ export default function Carnets({ userData, onVolver }) {
 
       {carnetsDesactivados && (
         <div style={{ margin:"1rem 1.25rem", background:"rgba(255,255,255,0.1)", borderRadius:12, padding:"2rem", textAlign:"center" }}>
-          <div style={{ fontSize:36, marginBottom:"0.75rem" }}>🚫</div>
+          <div style={{ fontSize:36, marginBottom:"0.75rem" }}><Icono nombre="prohibido" tam="1em" /></div>
           <div style={{ color:"white", fontWeight:600, fontSize:15, marginBottom:6 }}>Carnets desactivados</div>
           <div style={{ color:"rgba(255,255,255,0.6)", fontSize:13 }}>Los carnets digitales no están disponibles para este club en este momento.</div>
         </div>

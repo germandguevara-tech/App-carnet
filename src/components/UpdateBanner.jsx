@@ -1,4 +1,5 @@
 import { useRegisterSW } from "virtual:pwa-register/react";
+import Icono from "./Icono";
 
 export default function UpdateBanner() {
   const {
@@ -20,7 +21,7 @@ export default function UpdateBanner() {
       gap: 12, padding: "12px 16px", zIndex: 2000,
       boxShadow: "0 -2px 10px rgba(0,0,0,0.25)",
     }}>
-      <span style={{ fontSize: 14, fontWeight: 500 }}>🆕 Hay una nueva versión disponible</span>
+      <span style={{ fontSize: 14, fontWeight: 500 }}><Icono nombre="novedad" texto />Hay una nueva versión disponible</span>
       <button
         onClick={() => updateServiceWorker(true)}
         style={{

@@ -1,4 +1,5 @@
 import { createPortal } from "react-dom";
+import Icono from "./Icono";
 
 // Cuadro de error de los formularios de inscripción. Se cierra solo con "Entendido"
 // (no tocando afuera), para que se lea. Si hay varios motivos, vienen en renglones separados.
@@ -23,7 +24,7 @@ export default function CuadroError({ mensaje, onCerrar }) {
     <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.55)", zIndex:1100, display:"flex", alignItems:"center", justifyContent:"center", padding:20 }}>
       <div role="alertdialog" aria-modal="true" aria-label={tituloDe(texto)}
         style={{ background:"white", borderRadius:16, width:"100%", maxWidth:360, maxHeight:"85vh", overflowY:"auto", boxSizing:"border-box", padding:"22px 20px", textAlign:"center", borderTop:"6px solid #c0392b" }}>
-        <div style={{ fontSize:34, lineHeight:1 }}>⚠️</div>
+        <div style={{ fontSize:38, lineHeight:1, color:"#c0392b" }}><Icono nombre="alerta" tam="1em" color="currentColor" /></div>
         <div style={{ fontSize:18, fontWeight:700, color:"#1e3a4a", margin:"10px 0 12px" }}>{tituloDe(texto)}</div>
         {motivos.map((m, i) => (
           <div key={i} style={{ fontSize:15, lineHeight:1.45, color:"#1a2e38", background:"#fdf0ee", borderRadius:10, padding:"10px 12px", marginBottom:8, overflowWrap:"anywhere" }}>{m}</div>

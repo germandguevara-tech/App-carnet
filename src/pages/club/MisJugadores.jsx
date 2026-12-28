@@ -4,14 +4,15 @@ import { collection, getDocs, query, where, doc, getDoc, updateDoc, deleteDoc, l
 import { urlVisualizacion, eliminarArchivosDeDrive } from "../../utils/drive";
 import { verificarReactivacion } from "../../utils/inscripcion";
 import { ordenarNombresCategorias } from "../../utils/categorias";
+import Icono from "../../components/Icono";
 
 const ESTADO_INFO = {
-  pendiente: { bg:"#fff8e1", color:"#c9a84c", texto:"⏳ Pendiente", label:"Pendiente" },
-  habilitado: { bg:"#e8f5ee", color:"#1a6e4a", texto:"✅ Habilitado", label:"Habilitado" },
-  rechazado: { bg:"#fdecea", color:"#c0392b", texto:"❌ Rechazado", label:"Rechazado" },
-  baja_solicitada: { bg:"#f5f0e8", color:"#8a9eaa", texto:"📋 Baja solicitada", label:"Baja solicitada" },
-  inactivo: { bg:"#f5f0e8", color:"#444", texto:"🚫 Inactivo", label:"Inactivo" },
-  reactivacion_solicitada: { bg:"#e8f0ff", color:"#2563eb", texto:"🔄 Reactivación solicitada", label:"Reactivación" },
+  pendiente: { bg:"#fff8e1", color:"#c9a84c", icono:"reloj", texto:"Pendiente", label:"Pendiente" },
+  habilitado: { bg:"#e8f5ee", color:"#1a6e4a", icono:"ok", texto:"Habilitado", label:"Habilitado" },
+  rechazado: { bg:"#fdecea", color:"#c0392b", icono:"mal", texto:"Rechazado", label:"Rechazado" },
+  baja_solicitada: { bg:"#f5f0e8", color:"#8a9eaa", icono:"personaMenos", texto:"Baja solicitada", label:"Baja solicitada" },
+  inactivo: { bg:"#f5f0e8", color:"#444", icono:"prohibido", texto:"Inactivo", label:"Inactivo" },
+  reactivacion_solicitada: { bg:"#e8f0ff", color:"#2563eb", icono:"actualizar", texto:"Reactivación solicitada", label:"Reactivación" },
 };
 
 const btnBorde = (color) => ({ background:"none", border:`1px solid ${color}`, color, borderRadius:8, padding:"6px 12px", fontSize:11, fontWeight:600, cursor:"pointer", whiteSpace:"nowrap" });
@@ -146,7 +147,7 @@ export default function MisJugadores({ userData, clubData, onVolver, onReinscrib
 
       <div style={{ display:"flex", flexDirection:"column", gap:8, marginBottom:"1rem" }}>
         <input style={{ width:"100%", padding:"10px 14px", border:"1.5px solid #ede5d5", borderRadius:10, fontSize:14, outline:"none", boxSizing:"border-box" }}
-          placeholder="🔍 Buscar por nombre o DNI..." value={busqueda} onChange={e => setBusqueda(e.target.value)} />
+          placeholder="Buscar por nombre o DNI..." value={busqueda} onChange={e => setBusqueda(e.target.value)} />
         <div style={{ display:"flex", gap:8 }}>
           {inscripcionActiva && (
             <select style={selectStyle} value={filtroEstado} onChange={e => setFiltroEstado(e.target.value)}>
@@ -165,7 +166,7 @@ export default function MisJugadores({ userData, clubData, onVolver, onReinscrib
 
       {!inscripcionActiva && !loading && (
         <div style={{ background:"#fdecea", border:"1.5px solid #c0392b", borderRadius:10, padding:"10px 14px", fontSize:13, color:"#c0392b", marginBottom:"1rem" }}>
-          🔒 La inscripción está cerrada. Solo se muestran los jugadores habilitados y no se pueden hacer cambios.
+          <Icono nombre="candado" texto />La inscripción está cerrada. Solo se muestran los jugadores habilitados y no se pueden hacer cambios.
         </div>
       )}
 
@@ -185,7 +186,7 @@ export default function MisJugadores({ userData, clubData, onVolver, onReinscrib
           <div key={j.id} style={{ background:"white", borderRadius:12, border:"1px solid #ede5d5", padding:"1rem", marginBottom:"0.75rem", opacity: ocupado ? 0.6 : 1 }}>
             <div style={{ display:"flex", gap:12, alignItems:"flex-start" }}>
               <div style={{ width:50, height:67, borderRadius:6, overflow:"hidden", background:"#f5f0e8", display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0, border:"1px solid #ede5d5" }}>
-                {j.fotoCarnetUrl ? <img src={urlVisualizacion(j.fotoCarnetUrl)} alt="carnet" style={{ width:"100%", height:"100%", objectFit:"cover" }} /> : <span style={{ fontSize:20 }}>👤</span>}
+                {j.fotoCarnetUrl ? <img src={urlVisualizacion(j.fotoCarnetUrl)} alt="carnet" style={{ width:"100%", height:"100%", objectFit:"cover" }} /> : <span style={{ fontSize:20 }}><Icono nombre="persona" tam="1em" color="#8a9eaa" /></span>}
               </div>
               <div style={{ flex:1, minWidth:0 }}>
                 <div style={{ fontSize:15, fontWeight:600, color:"#1e3a4a", textTransform:"uppercase" }}>{j.apellido}, {j.nombre}</div>
@@ -199,16 +200,16 @@ export default function MisJugadores({ userData, clubData, onVolver, onReinscrib
               </div>
               <div style={{ display:"flex", flexDirection:"column", alignItems:"flex-end", gap:6 }}>
                 <span style={{ background:estado.bg, color:estado.color, borderRadius:8, padding:"4px 10px", fontSize:11, fontWeight:600, whiteSpace:"nowrap" }}>
-                  {estado.texto}
+                  {estado.icono && <Icono nombre={estado.icono} texto />}{estado.texto}
                 </span>
                 {inscripcionActiva && j.estado === "pendiente" && (
                   <button onClick={() => eliminarPendiente(j)} disabled={ocupado} style={btnBorde("#c0392b")}>
-                    {ocupado ? "Eliminando..." : "🗑️ Eliminar"}
+                    {ocupado ? "Eliminando..." : <><Icono nombre="basura" texto />Eliminar</>}
                   </button>
                 )}
                 {inscripcionActiva && j.estado === "rechazado" && (
                   <>
-                    <button onClick={() => onReinscribir(j)} style={btnLleno("#1e3a4a")}>🔄 Reinscribir</button>
+                    <button onClick={() => onReinscribir(j)} style={btnLleno("#1e3a4a")}><Icono nombre="actualizar" texto />Reinscribir</button>
                     <button
                       onClick={() => {
                         const link = `${window.location.origin}/reinscribir/${j.id}`;
@@ -217,7 +218,7 @@ export default function MisJugadores({ userData, clubData, onVolver, onReinscrib
                       }}
                       style={btnLleno("#25D366")}
                     >
-                      📤 Enviar link
+                      <Icono nombre="enviar" texto />Enviar link
                     </button>
                   </>
                 )}
@@ -233,7 +234,7 @@ export default function MisJugadores({ userData, clubData, onVolver, onReinscrib
                 )}
                 {inscripcionActiva && j.estado === "inactivo" && (
                   <button onClick={() => solicitarReactivacion(j)} disabled={ocupado} style={btnLleno("#1e3a4a")}>
-                    {ocupado ? "Revisando..." : "🔄 Solicitar reactivación"}
+                    {ocupado ? "Revisando..." : <><Icono nombre="actualizar" texto />Solicitar reactivación</>}
                   </button>
                 )}
                 {inscripcionActiva && j.estado === "reactivacion_solicitada" && (

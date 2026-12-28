@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { db } from "../../firebase";
 import { renombrarCarpetaEnDrive } from "../../utils/drive";
 import { collection, addDoc, getDocs, doc, updateDoc, deleteDoc, orderBy, query, where, writeBatch, limit } from "firebase/firestore";
+import Icono from "../../components/Icono";
 
 const s = {
   titulo: { fontSize:22, fontWeight:600, color:"#1e3a4a", margin:0 },
@@ -325,7 +326,7 @@ function ModalNuevaEdicion({ origen, categorias, torneos, isMobile, onClose, onC
         onQuitarCategoria={id => { setForm(prev => ({ ...prev, categorias: prev.categorias.filter(c => c.id !== id) })); setTransferir(prev => prev.filter(x => x !== id)); }}
       />
       {nombreRepetido && (
-        <div style={{ fontSize:12, color:"#c0392b", marginTop:-8, marginBottom:16 }}>⚠️ Ya existe un torneo con este nombre.</div>
+        <div style={{ fontSize:12, color:"#c0392b", marginTop:-8, marginBottom:16 }}><Icono nombre="alerta" texto />Ya existe un torneo con este nombre.</div>
       )}
 
       <label style={{ ...s.label, marginBottom:2 }}>Transferir jugadores de {origen.nombre}</label>
@@ -356,7 +357,7 @@ function ModalNuevaEdicion({ origen, categorias, torneos, isMobile, onClose, onC
       {datos && (
         <div style={{ display:"flex", flexDirection:"column", gap:8, marginBottom:20 }}>
           <div style={{ fontSize:12, color:"#4a6070", background:"#f5f0e8", borderRadius:8, padding:"10px 12px" }}>
-            🏟️ Pasan a la nueva edición <strong>{datos.clubes.length} club{datos.clubes.length === 1 ? "" : "es"}</strong>, con el mismo usuario y contraseña. <strong>{origen.nombre}</strong> queda archivado con todos sus jugadores.
+            <Icono nombre="escudo" texto />Pasan a la nueva edición <strong>{datos.clubes.length} club{datos.clubes.length === 1 ? "" : "es"}</strong>, con el mismo usuario y contraseña. <strong>{origen.nombre}</strong> queda archivado con todos sus jugadores.
           </div>
           {datos.visualizadores.length > 0 && (
             <Opcion checked={pasarViz} onChange={setPasarViz}
@@ -549,8 +550,8 @@ export default function Torneos() {
     return (
       <>
         {grande
-          ? <button style={{ ...s.btn, fontSize:13, padding:"8px 16px" }} onClick={() => iniciarEdicion(t)}>✏️ Editar</button>
-          : <button style={{ background:"none", border:"1.5px solid #c9a84c", borderRadius:6, padding:"4px 8px", cursor:"pointer", fontSize:14, color:"#c9a84c" }} onClick={() => iniciarEdicion(t)}>✏️</button>}
+          ? <button style={{ ...s.btn, fontSize:13, padding:"8px 16px" }} onClick={() => iniciarEdicion(t)}><Icono nombre="lapiz" texto />Editar</button>
+          : <button style={{ background:"none", border:"1.5px solid #c9a84c", borderRadius:6, padding:"4px 8px", cursor:"pointer", fontSize:14, color:"#c9a84c" }} onClick={() => iniciarEdicion(t)}><Icono nombre="lapiz" tam="1.2em" color="currentColor" /></button>}
         <button style={{ ...s.btnSm("#c9a84c"), ...pad }} onClick={() => setNuevaEdicionDe(t)} title="Crear la edición del año siguiente">Nueva edición</button>
         {t.estado === "activo" && <button style={{ ...s.btnSm("#c0392b"), ...pad }} onClick={() => cambiarEstado(t.id, "cerrado")}>Cerrar</button>}
         {t.estado === "cerrado" && <button style={{ ...s.btnSm("#1a6e4a"), ...pad }} onClick={() => cambiarEstado(t.id, "activo")}>Reabrir</button>}
@@ -568,7 +569,7 @@ export default function Torneos() {
   return (
     <div>
       <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:"1.5rem", gap:8, flexWrap:"wrap" }}>
-        <div style={s.titulo}>{verArchivados ? "🗄️ Torneos archivados" : "🏆 Torneos"}</div>
+        <div style={s.titulo}><Icono nombre={verArchivados ? "archivo" : "trofeo"} tam={25} style={{ verticalAlign:"-4px", marginRight:8 }} />{verArchivados ? "Torneos archivados" : "Torneos"}</div>
         <div style={{ display:"flex", alignItems:"center", gap:8 }}>
           {verArchivados
             ? <button style={btnLink} onClick={() => setVerArchivados(false)}>← Volver a torneos</button>

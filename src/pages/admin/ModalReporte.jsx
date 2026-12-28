@@ -3,6 +3,7 @@ import { db } from "../../firebase";
 import { collection, getDocs, query, where } from "firebase/firestore";
 import { generarReporteHTML } from "../../utils/reporteHTML";
 import { imagenDriveComoDataUrl } from "../../utils/drive";
+import Icono from "../../components/Icono";
 
 function extraerFileId(url) {
   if (!url) return null;
@@ -131,7 +132,7 @@ export default function ModalReporte({ onClose, torneos, clubes, defaultTorneoId
         /* ── Panel de filtros ─────────────────────────────────────────── */
         <div style={{ background:"white", borderRadius:16, width:"100%", maxWidth:520 }}>
           <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", padding:"1.25rem 1.5rem", borderBottom:"1px solid #ede5d5" }}>
-            <div style={{ fontSize:16, fontWeight:600, color:"#1e3a4a" }}>🖨️ Generar reporte</div>
+            <div style={{ fontSize:16, fontWeight:600, color:"#1e3a4a" }}><Icono nombre="impresora" texto color="#a8842c" />Generar reporte</div>
             <button onClick={onClose} style={{ background:"none", border:"none", fontSize:22, cursor:"pointer", color:"#8a9eaa", lineHeight:1 }}>×</button>
           </div>
 
@@ -190,14 +191,14 @@ export default function ModalReporte({ onClose, torneos, clubes, defaultTorneoId
               onClick={handleVistaPrevia}
               disabled={!torneoId || cargando || total === 0}
             >
-              🔍 Vista previa
+              <Icono nombre="ojo" texto />Vista previa
             </button>
             <button
               style={{ ...s.btn("#c0392b"), opacity: (!torneoId || cargando || total === 0 || generando) ? 0.5 : 1 }}
               onClick={handlePDF}
               disabled={!torneoId || cargando || total === 0 || generando}
             >
-              {generando ? "Generando..." : "📄 PDF"}
+              {generando ? "Generando..." : <><Icono nombre="documento" texto />PDF</>}
             </button>
           </div>
         </div>
@@ -221,7 +222,7 @@ export default function ModalReporte({ onClose, torneos, clubes, defaultTorneoId
                 onClick={handlePDF}
                 disabled={generando}
               >
-                {generando ? "..." : "📄 PDF"}
+                {generando ? "..." : <><Icono nombre="documento" texto />PDF</>}
               </button>
             </div>
           </div>

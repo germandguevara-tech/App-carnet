@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { db } from "../../firebase";
 import { collection, getDocs, query, where } from "firebase/firestore";
+import Icono from "../../components/Icono";
 
 // Historial de una persona (solo admin): todo lo que pasó con sus fichas, en todos
 // los clubes y ediciones, buscando por DNI. Lo escribe la función
@@ -65,7 +66,7 @@ export default function HistorialJugador({ jugador, torneos, clubes, onClose }) 
       <div style={{ background:"white", borderRadius:16, width:"100%", maxWidth:560, maxHeight:"90vh", display:"flex", flexDirection:"column" }}>
         <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", padding:"1.1rem 1.5rem", borderBottom:"1px solid #ede5d5" }}>
           <div>
-            <div style={{ fontSize:15, fontWeight:700, color:"#1e3a4a" }}>🕘 Historial</div>
+            <div style={{ fontSize:15, fontWeight:700, color:"#1e3a4a" }}><Icono nombre="historial" texto color="#a8842c" />Historial</div>
             <div style={{ fontSize:12, color:"#8a9eaa", marginTop:2 }}>
               {jugador.apellido?.toUpperCase()}, {jugador.nombre?.toUpperCase()}{jugador.dni ? ` · DNI ${jugador.dni}` : ""}
             </div>

@@ -1,6 +1,7 @@
 import { QRCodeSVG } from "qrcode.react";
 import { urlVisualizacion } from "../utils/drive";
 import { textoVencimientoCarnet, urlVerificacion } from "../utils/carnet";
+import Icono from "./Icono";
 
 // Tarjeta del carnet digital (la usan el portal del club y el visualizador).
 // - alturaReservada: alto aproximado que ocupa lo que está fuera de la foto
@@ -38,7 +39,7 @@ export default function CarnetCard({ jugador, clubData, torneoNombre, torneoVenc
         }}>
           {jugador.fotoCarnetUrl
             ? <img src={urlVisualizacion(jugador.fotoCarnetUrl, 400)} alt="foto" style={{ width:"100%", height:"100%", objectFit:"cover" }} />
-            : <span style={{ fontSize:48, opacity:0.3 }}>👤</span>}
+            : <span style={{ fontSize:48, opacity:0.3 }}><Icono nombre="persona" tam="1em" color="#8a9eaa" /></span>}
         </div>
 
         <div style={{

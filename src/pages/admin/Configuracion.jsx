@@ -3,6 +3,7 @@ import { db } from "../../firebase";
 import { collection, getDocs, query, where, limit } from "firebase/firestore";
 import { carpetaDriveDe, nombresArchivosGuardados } from "../../utils/drive";
 import { cargarConfigGeneral, guardarConfigGeneral, limpiarRutaBase, MOTIVOS_RECHAZO_DEFAULT } from "../../utils/config";
+import Icono from "../../components/Icono";
 
 const s = {
   titulo: { fontSize:22, fontWeight:600, color:"#1e3a4a", margin:0 },
@@ -112,7 +113,7 @@ export default function Configuracion() {
   return (
     <div>
       <div style={{ marginBottom:"1.5rem" }}>
-        <div style={s.titulo}>⚙️ Configuración</div>
+        <div style={s.titulo}><Icono nombre="engranaje" tam={25} style={{ verticalAlign:"-4px", marginRight:8 }} />Configuración</div>
       </div>
 
       <div style={s.card}>
@@ -121,7 +122,7 @@ export default function Configuracion() {
           Es la carpeta de esta compu donde están las fotos de Google Drive (la carpeta <b>App-Carnet</b>). Se usa para armar las rutas del Excel para la fusión de CorelDraw.
         </div>
         <div style={{ background:"#e8f0fe", border:"1px solid #b8cdf5", borderRadius:8, padding:"10px 14px", fontSize:13, color:"#1e3a4a", marginBottom:"1rem", lineHeight:1.6 }}>
-          💡 <b>Recomendado:</b> instalá <b>Google Drive para escritorio</b>. Drive aparece como una unidad de la compu y las fotos están siempre al día, sin bajarlas a mano. En ese caso la ruta es algo como{" "}
+          <Icono nombre="idea" texto /><b>Recomendado:</b> instalá <b>Google Drive para escritorio</b>. Drive aparece como una unidad de la compu y las fotos están siempre al día, sin bajarlas a mano. En ese caso la ruta es algo como{" "}
           <code style={s.code}>G:\Mi unidad\App-Carnet</code> (la letra puede cambiar).
           <br />Si las bajás a mano, poné la carpeta donde las guardás, por ejemplo <code style={s.code}>C:\Users\Usuario\Documents\App-Carnet</code>.
         </div>

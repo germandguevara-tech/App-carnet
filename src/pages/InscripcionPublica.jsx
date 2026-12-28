@@ -14,6 +14,7 @@ import { ordenarCategorias, sugerirCategoria } from "../utils/categorias";
 const formularioPublico = httpsCallable(functions, "formularioPublico");
 const enviarInscripcionPublica = httpsCallable(functions, "enviarInscripcionPublica");
 import { urlVisualizacion } from "../utils/drive";
+import Icono from "../components/Icono";
 
 const estilos = {
   btn: { width:"100%", background:"#1e3a4a", color:"white", border:"none", borderRadius:12, padding:"14px", fontSize:15, fontWeight:600, cursor:"pointer" },
@@ -267,7 +268,7 @@ export default function InscripcionPublica() {
             {paso === 1 && (
               <div style={{ display:"flex", flexDirection:"column", gap:"1rem" }}>
                 <div style={{ background:"#fff8e1", border:"1.5px solid #f0c040", borderRadius:10, padding:"10px 14px", fontSize:13, color:"#7a5c00" }}>
-                  📌 Subí las dos fotos de tu DNI. El sistema leerá los datos automáticamente.
+                  <Icono nombre="info" texto />Subí las dos fotos de tu DNI. El sistema leerá los datos automáticamente.
                 </div>
                 <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:10 }}>
                   <div>
@@ -278,7 +279,7 @@ export default function InscripcionPublica() {
                         <img src={fotoFrente} alt="DNI frente" style={{ width:"100%", aspectRatio:"85.6/54", objectFit:"cover", display:"block" }} />
                       ) : (
                         <div style={{ padding:"1.5rem 1rem", textAlign:"center" }}>
-                          <div style={{ fontSize:28 }}>📄</div>
+                          <div style={{ fontSize:28 }}><Icono nombre="carnet" tam="1em" /></div>
                           <div style={{ fontSize:12, color:"#8a9eaa", marginTop:4 }}>Tocar para subir</div>
                         </div>
                       )}
@@ -292,7 +293,7 @@ export default function InscripcionPublica() {
                         <img src={fotoDorso} alt="DNI dorso" style={{ width:"100%", aspectRatio:"85.6/54", objectFit:"cover", display:"block" }} />
                       ) : (
                         <div style={{ padding:"1.5rem 1rem", textAlign:"center" }}>
-                          <div style={{ fontSize:28 }}>🔄</div>
+                          <div style={{ fontSize:28 }}><Icono nombre="codigo" tam="1em" /></div>
                           <div style={{ fontSize:12, color:"#8a9eaa", marginTop:4 }}>Tocar para subir</div>
                         </div>
                       )}
@@ -341,7 +342,7 @@ export default function InscripcionPublica() {
               <div style={{ display:"flex", flexDirection:"column", gap:"1rem" }}>
                 <div style={{ fontSize:14, fontWeight:600, color:"#1e3a4a" }}>Foto carnet</div>
                 <div style={{ background:"#fff8e1", border:"1.5px solid #f0c040", borderRadius:10, padding:"10px 14px", fontSize:13, color:"#7a5c00" }}>
-                  📸 Sacate una foto de frente, cara y hombros, fondo claro.
+                  <Icono nombre="camara" texto />Sacate una foto de frente, cara y hombros, fondo claro.
                 </div>
                 <div style={{ display:"flex", justifyContent:"center" }}>
                   <MarcoFoto titulo="Foto carnet" camara="user" permitirGaleria={permitirGaleria} onArchivo={archivo => abrirCropper(archivo, "carnet")}

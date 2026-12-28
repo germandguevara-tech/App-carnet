@@ -18,14 +18,15 @@ function useIsMobile() {
 import { urlVisualizacion } from "../../utils/drive";
 import FotoPrivada from "../../components/FotoPrivada";
 import CarnetViz from "./CarnetViz";
+import Icono from "../../components/Icono";
 
 const ESTADO_INFO = {
-  pendiente:       { bg:"#fff8e1", color:"#c9a84c", texto:"⏳ Pendiente" },
-  habilitado:      { bg:"#e8f5ee", color:"#1a6e4a", texto:"✅ Habilitado" },
-  rechazado:       { bg:"#fdecea", color:"#c0392b", texto:"❌ Rechazado" },
-  baja_solicitada: { bg:"#f5f0e8", color:"#8a9eaa", texto:"📋 Baja solicitada" },
-  inactivo:        { bg:"#f5f0e8", color:"#444",    texto:"🚫 Inactivo" },
-  reactivacion_solicitada: { bg:"#e8f0fe", color:"#2563eb", texto:"🔄 Reactivación" },
+  pendiente:       { bg:"#fff8e1", color:"#c9a84c", icono:"reloj", texto:"Pendiente" },
+  habilitado:      { bg:"#e8f5ee", color:"#1a6e4a", icono:"ok", texto:"Habilitado" },
+  rechazado:       { bg:"#fdecea", color:"#c0392b", icono:"mal", texto:"Rechazado" },
+  baja_solicitada: { bg:"#f5f0e8", color:"#8a9eaa", icono:"personaMenos", texto:"Baja solicitada" },
+  inactivo:        { bg:"#f5f0e8", color:"#444",    icono:"prohibido", texto:"Inactivo" },
+  reactivacion_solicitada: { bg:"#e8f0fe", color:"#2563eb", icono:"actualizar", texto:"Reactivación" },
 };
 
 export default function VisualizadorDashboard() {
@@ -111,7 +112,7 @@ export default function VisualizadorDashboard() {
           <div style={{ display:"flex", flexDirection:"column", gap:8, marginBottom:"1rem" }}>
             <input
               style={{ width:"100%", padding:"10px 14px", border:"1.5px solid #ede5d5", borderRadius:10, fontSize:14, outline:"none", boxSizing:"border-box", background:"white" }}
-              placeholder="🔍 Buscar por nombre o DNI..."
+              placeholder="Buscar por nombre o DNI..."
               value={busqueda}
               onChange={e => setBusqueda(e.target.value)}
             />
@@ -139,7 +140,7 @@ export default function VisualizadorDashboard() {
               >
                 <option value="">Todos los estados</option>
                 {estadosEnJugadores.map(e => (
-                  <option key={e} value={e}>{ESTADO_INFO[e]?.texto?.replace(/^[^\s]+\s/, "") || e}</option>
+                  <option key={e} value={e}>{ESTADO_INFO[e]?.texto || e}</option>
                 ))}
               </select>
             </div>
@@ -170,7 +171,7 @@ export default function VisualizadorDashboard() {
                 <div style={{ width:44, height:58, borderRadius:6, overflow:"hidden", background:"#f5f0e8", flexShrink:0, display:"flex", alignItems:"center", justifyContent:"center", border:"1px solid #ede5d5" }}>
                   {j.fotoCarnetUrl
                     ? <img src={urlVisualizacion(j.fotoCarnetUrl)} alt="" style={{ width:"100%", height:"100%", objectFit:"cover" }} />
-                    : <span style={{ fontSize:20 }}>👤</span>
+                    : <span style={{ fontSize:20 }}><Icono nombre="persona" tam="1em" color="#8a9eaa" /></span>
                   }
                 </div>
                 <div style={{ flex:1, minWidth:0 }}>
@@ -181,7 +182,7 @@ export default function VisualizadorDashboard() {
                   <div style={{ fontSize:12, color:"#4a6070", marginTop:1 }}>{getNombreClub(j.clubId)}</div>
                 </div>
                 <span style={{ background:estado.bg, color:estado.color, borderRadius:8, padding:"4px 10px", fontSize:11, fontWeight:600, whiteSpace:"nowrap", flexShrink:0 }}>
-                  {estado.texto}
+                  {estado.icono && <Icono nombre={estado.icono} texto />}{estado.texto}
                 </span>
               </div>
             );
@@ -201,11 +202,11 @@ export default function VisualizadorDashboard() {
       {tab !== "carnets" && (
         <div style={{ position:"fixed", bottom:0, left:0, right:0, background:"white", borderTop:"1px solid #ede5d5", display:"flex", padding:"8px 0 12px" }}>
           {[
-            { id:"jugadores", icon:"👥", label:"Jugadores" },
-            ...(userData?.verCarnets ? [{ id:"carnets", icon:"🪪", label:"Carnets" }] : []),
+            { id:"jugadores", icon:"personas", label:"Jugadores" },
+            ...(userData?.verCarnets ? [{ id:"carnets", icon:"carnet", label:"Carnets" }] : []),
           ].map(item => (
             <button key={item.id} onClick={() => setTab(item.id)} style={{ flex:1, display:"flex", flexDirection:"column", alignItems:"center", gap:3, background:"none", border:"none", cursor:"pointer", padding:4 }}>
-              <span style={{ fontSize:20, opacity: tab === item.id ? 1 : 0.4 }}>{item.icon}</span>
+              <Icono nombre={item.icon} tam={23} style={{ opacity: tab === item.id ? 1 : 0.5 }} />
               <span style={{ fontSize:10, color: tab === item.id ? "#1e3a4a" : "#8a9eaa", fontWeight: tab === item.id ? 600 : 400 }}>{item.label}</span>
             </button>
           ))}
@@ -247,14 +248,14 @@ function ModalJugador({ jugador, clubNombre, verDni, onClose }) {
             <div style={{ width:100, height:133, borderRadius:10, overflow:"hidden", background:"#f5f0e8", border:"1px solid #ede5d5", display:"flex", alignItems:"center", justifyContent:"center" }}>
               {jugador.fotoCarnetUrl
                 ? <img src={urlVisualizacion(jugador.fotoCarnetUrl, 300)} alt="" style={{ width:"100%", height:"100%", objectFit:"cover" }} />
-                : <span style={{ fontSize:36 }}>👤</span>
+                : <span style={{ fontSize:36 }}><Icono nombre="persona" tam="1em" color="#8a9eaa" /></span>
               }
             </div>
           </div>
 
           <div style={{ display:"flex", justifyContent:"center" }}>
             <span style={{ background:estado.bg, color:estado.color, borderRadius:8, padding:"6px 16px", fontSize:12, fontWeight:600 }}>
-              {estado.texto}
+              {estado.icono && <Icono nombre={estado.icono} texto />}{estado.texto}
             </span>
           </div>
 
