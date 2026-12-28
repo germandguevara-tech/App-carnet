@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { db } from "../../firebase";
 import { collection, getDocs, doc, getDoc, updateDoc, deleteDoc, query, where, limit, writeBatch } from "firebase/firestore";
 import FotoPrivada from "../../components/FotoPrivada";
@@ -8,7 +8,8 @@ import { textoVencimientoCarnet } from "../../utils/carnet";
 import { normalizarTexto, normalizarDNI } from "../../utils/texto";
 import ModalReporte from "./ModalReporte";
 import HistorialJugador from "./HistorialJugador";
-import { verificarReglas, rangoDeAnios, fueraDeRango, esIncorporacion, inicioIncorporaciones, mitadDeAnioActiva } from "../../utils/inscripcion";
+import { verificarReglas, esIncorporacion, mitadDeAnioActiva } from "../../utils/inscripcion";
+import { PESTANIAS, AVISOS, esAviso, coincideBusqueda, avisosDelTorneo, entraEnFiltro } from "../../utils/filtrosInscriptos";
 import { cargarConfigGeneral, MOTIVOS_RECHAZO_DEFAULT } from "../../utils/config";
 import Icono from "../../components/Icono";
 
@@ -25,19 +26,7 @@ const ESTADO_COLORES = { pendiente:"#c9a84c", habilitado:"#1a6e4a", rechazado:"#
 const ESTADO_BG = { pendiente:"#fff8e1", habilitado:"#e8f5ee", rechazado:"#fdecea", baja_solicitada:"#f5f0e8", inactivo:"#f0f0f0", reactivacion_solicitada:"#e8f0fe" };
 const ESTADO_LABEL = { pendiente:"Pendiente", habilitado:"Habilitado", rechazado:"Rechazado", baja_solicitada:"Baja solicitada", inactivo:"Inactivo", reactivacion_solicitada:"Reactivación" };
 
-// Opciones del filtro de estado (la cantidad se agrega al mostrarlas)
-const OPCIONES_ESTADO = [
-  ["", "Todos"],
-  ["pendiente", "Pendiente"],
-  ["habilitado", "Habilitado"],
-  ["rechazado", "Rechazado"],
-  ["baja_solicitada", "Baja solicitada"],
-  ["inactivo", "Inactivo"],
-  ["reactivacion_solicitada", "Reactivación"],
-  ["duplicado_entre_clubes", "Duplicado entre clubes"],
-  ["fuera_de_categoria", "Fuera de categoría"],
-  ["incorporacion", "Incorporaciones"], // solo si el torneo tiene inscripción de mitad de año
-];
+const CLAVE_TORNEO = "inscriptos_torneo"; // último torneo usado en esta pantalla
 
 function EtiquetaEstado({ estado, grande }) {
   return (
@@ -75,12 +64,14 @@ function useIsMobile() {
 
 export default function Inscriptos() {
   const isMobile = useIsMobile();
-  const [jugadores, setJugadores] = useState([]);
+  const [listaTorneo, setListaTorneo] = useState([]); // todos los jugadores del torneo elegido
   const [torneos, setTorneos] = useState([]);
   const [clubes, setClubes] = useState([]);
   const [torneoFiltro, setTorneoFiltro] = useState("");
   const [clubFiltro, setClubFiltro] = useState("");
-  const [estadoFiltro, setEstadoFiltro] = useState("pendiente");
+  const [estadoFiltro, setEstadoFiltro] = useState("revisar"); // una pestaña o un aviso (ver filtrosInscriptos)
+  const [busqueda, setBusqueda] = useState("");
+  const [enTodos, setEnTodos] = useState(null); // búsqueda en todos los torneos: null, "buscando", lista o { error }
   const [loading, setLoading] = useState(false);
   const [jugadorSeleccionado, setJugadorSeleccionado] = useState(null);
   const [verHistorial, setVerHistorial] = useState(false);
@@ -91,25 +82,83 @@ export default function Inscriptos() {
   const [datosEdit, setDatosEdit] = useState({});
   const [confirmandoEliminar, setConfirmandoEliminar] = useState(false);
   const [eliminando, setEliminando] = useState(false);
-  const [duplicados, setDuplicados] = useState([]);
-  const [duplicadosInfo, setDuplicadosInfo] = useState({});
   const [sortBy, setSortBy] = useState("fecha");
   const [sortDir, setSortDir] = useState("desc");
   const [categoriaFiltro, setCategoriaFiltro] = useState("");
-  const [categorias, setCategorias] = useState([]);
   const [todasCategorias, setTodasCategorias] = useState([]);
-  const [fueraCategoriaIds, setFueraCategoriaIds] = useState([]);
   const [seleccionados, setSeleccionados] = useState([]);
   const [pagina, setPagina] = useState(1);
   const [mostrarReporte, setMostrarReporte] = useState(false);
-  const [conteos, setConteos] = useState({});
   const [habilitandoVarios, setHabilitandoVarios] = useState(false);
   const PORPAGINA = 20;
 
   useEffect(() => { cargarFiltros(); }, []);
-  useEffect(() => { if(torneoFiltro) { setPagina(1); cargarJugadores(); } }, [torneoFiltro, clubFiltro, estadoFiltro, sortBy, sortDir, categoriaFiltro]);
-  useEffect(() => { setSeleccionados([]); }, [torneoFiltro, clubFiltro, estadoFiltro, categoriaFiltro]);
-  useEffect(() => { setClubFiltro(""); }, [torneoFiltro]);
+  const torneoRef = useRef("");
+  useEffect(() => {
+    torneoRef.current = torneoFiltro;
+    if (torneoFiltro) { setListaTorneo([]); setLoading(true); cargarJugadores(); }
+  }, [torneoFiltro]);
+  // Al cambiar de pestaña se traen los datos de nuevo, sin tapar la lista
+  useEffect(() => { if (torneoFiltro) cargarJugadores(); }, [estadoFiltro]);
+  useEffect(() => { setPagina(1); setSeleccionados([]); }, [torneoFiltro, clubFiltro, estadoFiltro, categoriaFiltro, busqueda]);
+  useEffect(() => { setPagina(1); }, [sortBy, sortDir]);
+
+  // Lo que se muestra sale de la lista del torneo, sin volver a consultar la base
+  const torneoActual = torneos.find(t => t.id === torneoFiltro);
+  const avisos = useMemo(() => avisosDelTorneo(listaTorneo, torneoActual, todasCategorias), [listaTorneo, torneoActual, todasCategorias]);
+  const categorias = useMemo(() => [...new Set(listaTorneo.map(j => j.categoria).filter(Boolean))].sort(), [listaTorneo]);
+  const cumpleDatos = j => (!clubFiltro || j.clubId === clubFiltro) && (!categoriaFiltro || j.categoria === categoriaFiltro) && coincideBusqueda(j, busqueda);
+  const base = useMemo(() => listaTorneo.filter(cumpleDatos), [listaTorneo, clubFiltro, categoriaFiltro, busqueda]);
+  const contar = filtro => base.filter(j => entraEnFiltro(j, filtro, avisos, torneoActual)).length;
+  const jugadores = useMemo(
+    () => base.filter(j => entraEnFiltro(j, estadoFiltro, avisos, torneoActual)).sort((a, b) => compararJugadores(a, b, sortBy, sortDir)),
+    [base, estadoFiltro, avisos, torneoActual, sortBy, sortDir, clubes]
+  );
+
+  // Todo lo elegido depende del torneo: al cambiarlo se limpia
+  function elegirTorneo(id) {
+    setTorneoFiltro(id);
+    setClubFiltro(""); setCategoriaFiltro(""); cambiarBusqueda("");
+    if (esAviso(estadoFiltro)) setEstadoFiltro("revisar");
+    try { localStorage.setItem(CLAVE_TORNEO, id); } catch { /* sin almacenamiento, no se recuerda */ }
+  }
+
+  function cambiarBusqueda(v) {
+    setBusqueda(v);
+    setEnTodos(null);
+  }
+
+  function limpiarFiltros() {
+    setClubFiltro(""); setCategoriaFiltro(""); cambiarBusqueda("");
+    if (esAviso(estadoFiltro)) setEstadoFiltro("revisar");
+  }
+
+  const busquedaRef = useRef("");
+  busquedaRef.current = busqueda;
+  async function buscarEnTodos() {
+    const texto = busqueda;
+    setEnTodos("buscando");
+    try {
+      // Con el DNI completo se pide solo ese; por nombre hay que recorrer todas las fichas
+      const dni = normalizarDNI(texto);
+      const soloDni = /^[\d.\s]+$/.test(texto) && dni.length >= 7;
+      const fichas = collection(db, "jugadores_carnet");
+      const snap = await getDocs(soloDni ? query(fichas, where("dni", "==", dni)) : fichas);
+      if (busquedaRef.current !== texto) return;
+      setEnTodos(snap.docs.map(d => ({ id:d.id, ...d.data() })).filter(j => coincideBusqueda(j, texto))
+        .sort((a, b) => compararJugadores(a, b, "apellido", "asc")));
+    } catch (err) {
+      if (busquedaRef.current === texto) setEnTodos({ error: err.message });
+    }
+  }
+
+  // Abre una ficha encontrada en otro torneo, y deja la pantalla en ese torneo
+  function abrirEncontrado(j) {
+    elegirTorneo(j.torneoId);
+    setEstadoFiltro("");
+    setBusqueda(j.dni || "");
+    setJugadorSeleccionado(j);
+  }
 
   // Escape cierra la ventana del jugador
   useEffect(() => {
@@ -135,9 +184,14 @@ export default function Inscriptos() {
     setTorneos(listaTorneos);
     setClubes(snapC.docs.map(d => ({ id:d.id, ...d.data() })));
     setTodasCategorias(snapCats.docs.map(d => ({ id:d.id, ...d.data() })));
-    const activo = listaTorneos.find(t => t.estado === "activo");
-    if (activo) setTorneoFiltro(activo.id);
-    else if (listaTorneos.length > 0) setTorneoFiltro(listaTorneos[0].id);
+    // El último que se usó; si ya no está o se archivó, el primero activo
+    let ultimo = "";
+    try { ultimo = localStorage.getItem(CLAVE_TORNEO) || ""; } catch { /* no se recuerda */ }
+    const inicial = listaTorneos.find(t => t.id === ultimo && t.estado !== "archivado")
+      || listaTorneos.find(t => t.estado === "activo")
+      || listaTorneos.find(t => t.estado !== "archivado")
+      || listaTorneos[0];
+    if (inicial) setTorneoFiltro(inicial.id);
   }
 
   // Solo los jugadores del torneo elegido (no todos los de todos los torneos)
@@ -147,79 +201,9 @@ export default function Inscriptos() {
   }
 
   async function cargarJugadores() {
-    setLoading(true);
-    const listaTorneo = await traerJugadoresDelTorneo();
-    let lista;
-    const cats = [...new Set(listaTorneo.map(j => j.categoria).filter(Boolean))].sort();
-    setCategorias(cats);
-
-    // Detección de jugadores fuera de categoría
-    const torneoActual = torneos.find(t => t.id === torneoFiltro);
-    const fueraCat = [];
-    if (torneoActual?.categorias) {
-      const rangoMap = {};
-      (torneoActual.categorias || []).forEach(c => {
-        const rango = typeof c === "object" && c.id ? rangoDeAnios(c) : null;
-        if (rango) rangoMap[c.id] = rango;
-      });
-      const nombreToId = {};
-      todasCategorias.forEach(c => { nombreToId[c.nombre] = c.id; });
-      listaTorneo.forEach(j => {
-        const catId = nombreToId[j.categoria];
-        if (!catId) return;
-        if (fueraDeRango(rangoMap[catId], j.fechaNacimiento)) fueraCat.push(j.id);
-      });
-    }
-    setFueraCategoriaIds(fueraCat);
-
-    // Detección de duplicados: mismo DNI en distintos clubes. No cuenta inactivos ni
-    // rechazados, ni directivos (pueden estar en varios clubes), y no aplica si el
-    // torneo permite inscribir al mismo jugador en distintos clubes.
-    const dniCount = {};
-    const esDirectivo = nombre => todasCategorias.find(c => c.nombre === nombre)?.tipo === "directivo";
-    if (torneoActual?.permitirVariosClubes !== true) {
-      listaTorneo.forEach(j => {
-        if (!["inactivo", "rechazado"].includes(j.estado) && !esDirectivo(j.categoria)) {
-          if (!dniCount[j.dni]) dniCount[j.dni] = [];
-          dniCount[j.dni].push(j.clubId);
-        }
-      });
-    }
-    const dupInfo = {};
-    Object.entries(dniCount).forEach(([dni, clubIds]) => {
-      const unicos = [...new Set(clubIds)];
-      if (unicos.length > 1) dupInfo[dni] = unicos;
-    });
-    setDuplicados(Object.keys(dupInfo));
-    setDuplicadosInfo(dupInfo);
-
-    // Cantidad por estado (con el club y la categoría elegidos), para mostrar en el filtro
-    const base = listaTorneo
-      .filter(j => !clubFiltro || j.clubId === clubFiltro)
-      .filter(j => !categoriaFiltro || j.categoria === categoriaFiltro);
-    const cont = { "": base.length };
-    base.forEach(j => { cont[j.estado] = (cont[j.estado] || 0) + 1; });
-    cont.duplicado_entre_clubes = base.filter(j => dupInfo[j.dni]).length;
-    cont.fuera_de_categoria = base.filter(j => fueraCat.includes(j.id)).length;
-    cont.incorporacion = base.filter(j => esIncorporacion(j, torneoActual)).length;
-    setConteos(cont);
-
-    lista = listaTorneo.slice();
-    if (estadoFiltro === "duplicado_entre_clubes") {
-      lista = lista.filter(j => dupInfo[j.dni]);
-    } else if (estadoFiltro === "fuera_de_categoria") {
-      lista = lista.filter(j => fueraCat.includes(j.id));
-      if (clubFiltro) lista = lista.filter(j => j.clubId === clubFiltro);
-    } else if (estadoFiltro === "incorporacion") {
-      lista = lista.filter(j => esIncorporacion(j, torneos.find(t => t.id === torneoFiltro)));
-      if (clubFiltro) lista = lista.filter(j => j.clubId === clubFiltro);
-    } else {
-      if (clubFiltro) lista = lista.filter(j => j.clubId === clubFiltro);
-      if (estadoFiltro) lista = lista.filter(j => j.estado === estadoFiltro);
-    }
-    if (categoriaFiltro) lista = lista.filter(j => j.categoria === categoriaFiltro);
-    lista = lista.sort((a, b) => compararJugadores(a, b, sortBy, sortDir));
-    setJugadores(lista);
+    const lista = await traerJugadoresDelTorneo();
+    if (torneoRef.current !== torneoFiltro) return; // mientras tanto se eligió otro torneo
+    setListaTorneo(lista);
     setLoading(false);
   }
 
@@ -400,20 +384,9 @@ export default function Inscriptos() {
 
   async function handleDescargarExcel() {
     const { rutaBase } = await cargarConfigGeneral();
-    let lista = await traerJugadoresDelTorneo();
-    if (estadoFiltro === "duplicado_entre_clubes") {
-      lista = lista.filter(j => duplicados.includes(j.dni));
-    } else if (estadoFiltro === "fuera_de_categoria") {
-      lista = lista.filter(j => fueraCategoriaIds.includes(j.id));
-      if (clubFiltro) lista = lista.filter(j => j.clubId === clubFiltro);
-    } else if (estadoFiltro === "incorporacion") {
-      lista = lista.filter(j => esIncorporacion(j, torneos.find(t => t.id === torneoFiltro)));
-      if (clubFiltro) lista = lista.filter(j => j.clubId === clubFiltro);
-    } else {
-      if (clubFiltro) lista = lista.filter(j => j.clubId === clubFiltro);
-      if (estadoFiltro) lista = lista.filter(j => j.estado === estadoFiltro);
-    }
-    if (categoriaFiltro) lista = lista.filter(j => j.categoria === categoriaFiltro);
+    const todos = await traerJugadoresDelTorneo();
+    const avisosAhora = avisosDelTorneo(todos, torneoActual, todasCategorias);
+    let lista = todos.filter(j => cumpleDatos(j) && entraEnFiltro(j, estadoFiltro, avisosAhora, torneoActual));
     if (seleccionados.length > 0) lista = lista.filter(j => seleccionados.includes(j.id));
     lista = lista.sort((a, b) => compararJugadores(a, b, sortBy, sortDir));
     const listaConNombres = lista.map(j => {
@@ -433,20 +406,81 @@ export default function Inscriptos() {
     descargarExcel(listaConNombres, `Inscriptos-${torneoNombre}`);
   }
 
-  const jugadoresPaginados = jugadores.slice((pagina-1)*PORPAGINA, pagina*PORPAGINA);
   const totalPaginas = Math.ceil(jugadores.length / PORPAGINA);
+  const paginaActual = Math.max(1, Math.min(pagina, totalPaginas)); // al revisar jugadores, la última página puede quedar vacía
+  const jugadoresPaginados = jugadores.slice((paginaActual-1)*PORPAGINA, paginaActual*PORPAGINA);
 
-  // ─── Filtros selects (compartido mobile/desktop) ─────────────────────────────
-  const selectEstado = estilo => (
-    <select style={estilo} value={estadoFiltro} onChange={e => setEstadoFiltro(e.target.value)}>
-      {OPCIONES_ESTADO.filter(([valor]) => valor !== "incorporacion" || estadoFiltro === valor || inicioIncorporaciones(torneoActual)).map(([valor, texto]) => (
-        <option key={valor} value={valor}>{texto} ({conteos[valor] || 0})</option>
-      ))}
+  // ─── Filtros ───────────────────────────────────────────────────────────────
+  const avisosVisibles = AVISOS.map(([id, texto]) => [id, texto, contar(id)]).filter(([id, , n]) => n > 0 || estadoFiltro === id);
+  const hayFiltros = !!(busqueda || clubFiltro || categoriaFiltro || esAviso(estadoFiltro));
+  const encontradosEnTorneo = busqueda.trim() ? listaTorneo.filter(j => coincideBusqueda(j, busqueda)).length : 0;
+  const porNombre = (a, b) => (a.nombre || "").localeCompare(b.nombre || "");
+  const torneosEnUso = torneos.filter(t => t.estado !== "archivado").sort(porNombre);
+  const torneosArchivados = torneos.filter(t => t.estado === "archivado").sort(porNombre);
+  const opcionesTorneo = lista => lista.map(t => <option key={t.id} value={t.id}>{t.nombre}</option>);
+
+  const selectTorneo = (
+    <select aria-label="Torneo" value={torneoFiltro} onChange={e => elegirTorneo(e.target.value)}
+      style={{ ...s.select, width: isMobile ? "100%" : "auto", maxWidth:"100%", border:"1.5px solid #c9a84c", fontSize:15, fontWeight:600, color:"#1e3a4a", cursor:"pointer" }}>
+      {torneosArchivados.length === 0 ? opcionesTorneo(torneosEnUso) : (
+        <>
+          <optgroup label="En uso">{opcionesTorneo(torneosEnUso)}</optgroup>
+          <optgroup label="Archivados">{opcionesTorneo(torneosArchivados)}</optgroup>
+        </>
+      )}
     </select>
   );
 
+  const buscador = (
+    <input type="search" aria-label="Buscar jugador" placeholder="Buscar por apellido, nombre o DNI" value={busqueda} onChange={e => cambiarBusqueda(e.target.value)}
+      style={{ ...s.select, boxSizing:"border-box", fontSize: isMobile ? 16 : 13, color:"#1e3a4a" }} />
+  );
+
+  const botonLimpiar = hayFiltros && (
+    <button onClick={limpiarFiltros} style={{ background:"none", border:"none", color:"#4a6070", fontSize:12, fontWeight:600, textDecoration:"underline", cursor:"pointer", padding:"5px 4px" }}>Limpiar filtros</button>
+  );
+
+  // Lista vacía: si se buscó a alguien, ofrece dónde seguir buscando
+  const btnVacio = { ...s.btn, marginTop:12 };
+  const nombreTorneo = id => torneos.find(t => t.id === id)?.nombre || "—";
+  const listaVacia = !busqueda.trim()
+    ? (estadoFiltro === "revisar" && !clubFiltro && !categoriaFiltro ? "No hay nada para revisar. Estás al día." : "No hay jugadores con esos filtros.")
+    : encontradosEnTorneo > 0 ? (
+      <>
+        <div>No aparece acá, pero está en este torneo con otro estado, club o categoría.</div>
+        <button style={btnVacio} onClick={() => { setClubFiltro(""); setCategoriaFiltro(""); setEstadoFiltro(""); }}>
+          {encontradosEnTorneo === 1 ? "Verlo" : `Ver los ${encontradosEnTorneo}`}
+        </button>
+      </>
+    ) : (
+      <>
+        <div>No hay nadie con “{busqueda.trim()}” en {torneoActual?.nombre || "este torneo"}.</div>
+        {!Array.isArray(enTodos) ? (
+          <>
+            <button style={{ ...btnVacio, opacity: enTodos === "buscando" ? 0.7 : 1 }} onClick={buscarEnTodos} disabled={enTodos === "buscando"}>
+              {enTodos === "buscando" ? "Buscando..." : "Buscar en todos los torneos"}
+            </button>
+            {enTodos?.error && <div style={{ color:"#c0392b", marginTop:8 }}>No se pudo buscar: {enTodos.error}</div>}
+          </>
+        ) : enTodos.length === 0 ? <div style={{ marginTop:8 }}>Tampoco está en los otros torneos.</div> : (
+          <div style={{ marginTop:14, textAlign:"left", maxWidth:560, marginLeft:"auto", marginRight:"auto" }}>
+            <div style={{ fontSize:12, marginBottom:6 }}>En otros torneos{enTodos.length > 30 ? ` (los primeros 30 de ${enTodos.length})` : ""}:</div>
+            {enTodos.slice(0, 30).map(j => (
+              <button key={j.id} onClick={() => abrirEncontrado(j)}
+                style={{ display:"flex", width:"100%", alignItems:"center", gap:10, textAlign:"left", background:"white", border:"1px solid #ede5d5", borderRadius:10, padding:"10px 12px", marginBottom:6, cursor:"pointer", color:"#1e3a4a", fontFamily:"inherit" }}>
+                <span style={{ flex:1, minWidth:0 }}>
+                  <span style={{ display:"block", fontSize:13, fontWeight:600, textTransform:"uppercase", overflowWrap:"anywhere" }}>{j.apellido}, {j.nombre}</span>
+                  <span style={{ display:"block", fontSize:12, color:"#4a6070", marginTop:2 }}>{getNombreClub(j.clubId)} · <strong>{nombreTorneo(j.torneoId)}</strong> · {j.categoria} · DNI {j.dni}</span>
+                </span>
+                <EtiquetaEstado estado={j.estado} grande />
+              </button>
+            ))}
+          </div>
+        )}
+      </>
+    );
+
   const clubesDelTorneo = torneoFiltro ? clubes.filter(c => c.torneoId === torneoFiltro) : clubes;
-  const torneoActual = torneos.find(t => t.id === torneoFiltro);
   const categoriasDelTorneo = (torneoActual?.categorias || [])
     .map(tc => todasCategorias.find(c => c.id === (typeof tc === "string" ? tc : tc.id)))
     .filter(Boolean)
@@ -456,7 +490,10 @@ export default function Inscriptos() {
     <div style={{ overflow:"hidden" }}>
       {/* Header */}
       <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:"1.5rem", flexWrap:"wrap", gap:8 }}>
-        <div style={s.titulo}><Icono nombre="personas" tam={25} style={{ verticalAlign:"-4px", marginRight:8 }} />Inscriptos</div>
+        <div style={{ display:"flex", alignItems:"center", gap:12, flexWrap:"wrap", minWidth:0, width: isMobile ? "100%" : "auto" }}>
+          <div style={s.titulo}><Icono nombre="personas" tam={25} style={{ verticalAlign:"-4px", marginRight:8 }} />Inscriptos</div>
+          {selectTorneo}
+        </div>
         <div style={{ display:"flex", gap:8, alignItems:"center", flexWrap:"wrap" }}>
           {seleccionados.length > 0 && (
             <span style={{ fontSize:13, color:"#8a9eaa" }}>{seleccionados.length} sel.</span>
@@ -481,26 +518,25 @@ export default function Inscriptos() {
         </div>
       </div>
 
-      {duplicados.length > 0 && (
-        <div style={{ background:"#fdecea", border:"1.5px solid #c0392b", borderRadius:10, padding:"10px 16px", marginBottom:"1rem", fontSize:13, color:"#c0392b" }}>
-          <Icono nombre="alerta" texto />{duplicados.length} jugador{duplicados.length > 1 ? "es" : ""} inscripto{duplicados.length > 1 ? "s" : ""} en más de un club: DNI {duplicados.join(", ")}
-        </div>
-      )}
-
       {/* Filtros — grilla 2 cols en mobile, flex en desktop */}
       {isMobile ? (
         <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:8, marginBottom:"1rem" }}>
+          <div style={{ gridColumn:"span 2" }}>{buscador}</div>
           <div style={{ gridColumn:"span 2" }}>
-            <select style={s.select} value={torneoFiltro} onChange={e => setTorneoFiltro(e.target.value)}>
-              {torneos.map(t => <option key={t.id} value={t.id}>{t.nombre}</option>)}
+            <select aria-label="Estado" style={s.select} value={estadoFiltro} onChange={e => setEstadoFiltro(e.target.value)}>
+              {PESTANIAS.map(([id, texto]) => <option key={id} value={id}>{texto} ({contar(id)})</option>)}
+              {avisosVisibles.length > 0 && (
+                <optgroup label="Avisos">
+                  {avisosVisibles.map(([id, texto, n]) => <option key={id} value={id}>{texto} ({n})</option>)}
+                </optgroup>
+              )}
             </select>
           </div>
-          <select style={s.select} value={clubFiltro} onChange={e => setClubFiltro(e.target.value)}>
+          <select aria-label="Club" style={s.select} value={clubFiltro} onChange={e => setClubFiltro(e.target.value)}>
             <option value="">Todos los clubes</option>
             {clubesDelTorneo.map(c => <option key={c.id} value={c.uid}>{c.nombre}</option>)}
           </select>
-          {selectEstado(s.select)}
-          <select style={s.select} value={categoriaFiltro} onChange={e => setCategoriaFiltro(e.target.value)}>
+          <select aria-label="Categoría" style={s.select} value={categoriaFiltro} onChange={e => setCategoriaFiltro(e.target.value)}>
             <option value="">Todas las cat.</option>
             {categorias.map(c => <option key={c} value={c}>{c}</option>)}
           </select>
@@ -518,21 +554,48 @@ export default function Inscriptos() {
             <option value="club-asc">Club A-Z</option>
             <option value="club-desc">Club Z-A</option>
           </select>
+          {hayFiltros && <div style={{ textAlign:"right" }}>{botonLimpiar}</div>}
         </div>
       ) : (
-        <div style={{ display:"flex", gap:8, marginBottom:"1rem", flexWrap:"wrap", alignItems:"center" }}>
-          <select style={{ ...s.select, flex:2, minWidth:160 }} value={torneoFiltro} onChange={e => setTorneoFiltro(e.target.value)}>
-            {torneos.map(t => <option key={t.id} value={t.id}>{t.nombre}</option>)}
-          </select>
-          <select style={{ ...s.select, flex:1, minWidth:120 }} value={clubFiltro} onChange={e => setClubFiltro(e.target.value)}>
-            <option value="">Todos los clubes</option>
-            {clubesDelTorneo.map(c => <option key={c.id} value={c.uid}>{c.nombre}</option>)}
-          </select>
-          {selectEstado({ ...s.select, flex:1, minWidth:150 })}
-          <select style={{ ...s.select, flex:1, minWidth:110 }} value={categoriaFiltro} onChange={e => setCategoriaFiltro(e.target.value)}>
-            <option value="">Todas las cat.</option>
-            {categorias.map(c => <option key={c} value={c}>{c}</option>)}
-          </select>
+        <div style={{ marginBottom:"1rem" }}>
+          <div style={{ display:"flex", gap:8, flexWrap:"wrap", marginBottom:8 }}>
+            <div style={{ flex:2, minWidth:220 }}>{buscador}</div>
+            <select aria-label="Club" style={{ ...s.select, flex:1, minWidth:140 }} value={clubFiltro} onChange={e => setClubFiltro(e.target.value)}>
+              <option value="">Todos los clubes</option>
+              {clubesDelTorneo.map(c => <option key={c.id} value={c.uid}>{c.nombre}</option>)}
+            </select>
+            <select aria-label="Categoría" style={{ ...s.select, flex:1, minWidth:140 }} value={categoriaFiltro} onChange={e => setCategoriaFiltro(e.target.value)}>
+              <option value="">Todas las categorías</option>
+              {categorias.map(c => <option key={c} value={c}>{c}</option>)}
+            </select>
+          </div>
+          <div style={{ display:"flex", flexWrap:"wrap", borderBottom:"1.5px solid #ede5d5" }}>
+            {PESTANIAS.map(([id, texto]) => {
+              const activa = estadoFiltro === id, n = contar(id);
+              return (
+                <button key={id} aria-pressed={activa} onClick={() => setEstadoFiltro(id)}
+                  style={{ background:"none", border:"none", borderBottom:`3px solid ${activa ? "#c9a84c" : "transparent"}`, marginBottom:-1.5, padding:"9px 12px", fontSize:13, fontWeight: activa ? 700 : 500, color: activa ? "#1e3a4a" : "#4a6070", cursor:"pointer", whiteSpace:"nowrap", fontFamily:"inherit" }}>
+                  {texto}
+                  <span style={{ marginLeft:6, borderRadius:10, padding:"1px 7px", fontSize:11, fontWeight:600, background: id === "revisar" && n > 0 ? "#c9a84c" : "#ede5d5", color: id === "revisar" && n > 0 ? "#3a2c05" : "#4a6070" }}>{n}</span>
+                </button>
+              );
+            })}
+          </div>
+          {(avisosVisibles.length > 0 || hayFiltros) && (
+            <div style={{ display:"flex", gap:6, flexWrap:"wrap", alignItems:"center", marginTop:10 }}>
+              {avisosVisibles.length > 0 && <span style={{ fontSize:12, color:"#8a9eaa" }}>Avisos:</span>}
+              {avisosVisibles.map(([id, texto, n]) => {
+                const activo = estadoFiltro === id;
+                return (
+                  <button key={id} aria-pressed={activo} onClick={() => setEstadoFiltro(activo ? "revisar" : id)}
+                    style={{ background: activo ? "#1e3a4a" : "white", color: activo ? "white" : "#4a6070", border:`1px solid ${activo ? "#1e3a4a" : "#ede5d5"}`, borderRadius:16, padding:"5px 12px", fontSize:12, fontWeight:600, cursor:"pointer", fontFamily:"inherit" }}>
+                    {id === "duplicado_entre_clubes" && <span style={{ color: activo ? "white" : "#c0392b" }}><Icono nombre="alerta" texto /></span>}{texto} · {n}
+                  </button>
+                );
+              })}
+              {botonLimpiar}
+            </div>
+          )}
         </div>
       )}
 
@@ -540,13 +603,13 @@ export default function Inscriptos() {
       {isMobile ? (
         <div>
           {loading && <div style={{ textAlign:"center", color:"#8a9eaa", padding:"2rem" }}>Cargando...</div>}
-          {!loading && jugadores.length === 0 && <div style={{ textAlign:"center", color:"#8a9eaa", padding:"2rem" }}>No hay jugadores.</div>}
+          {!loading && jugadores.length === 0 && <div style={{ textAlign:"center", color:"#4a6070", padding:"2rem" }}>{listaVacia}</div>}
           {jugadoresPaginados.map(j => (
             <div
               key={j.id}
               onClick={() => setJugadorSeleccionado(j)}
               style={{
-                background: fueraCategoriaIds.includes(j.id) ? "rgba(245, 158, 11, 0.18)" : "white",
+                background: avisos.fuera.has(j.id) ? "rgba(245, 158, 11, 0.18)" : "white",
                 borderRadius: 10,
                 border: "1px solid #ede5d5",
                 padding: "12px",
@@ -561,8 +624,8 @@ export default function Inscriptos() {
                     : <span style={{ fontSize:14 }}><Icono nombre="persona" tam="1em" color="#8a9eaa" /></span>}
                 </div>
                 <div style={{ flex:1, fontWeight:600, fontSize:14, color:"#1e3a4a", minWidth:0, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap", textTransform:"uppercase" }}>
-                  {duplicados.includes(j.dni) && (
-                    <span title={`También en: ${(duplicadosInfo[j.dni]||[]).filter(cid=>cid!==j.clubId).map(cid=>getNombreClub(cid)).join(", ")}`} style={{ color:"#c0392b", marginRight:4, cursor:"help" }}><Icono nombre="alerta" tam="1.2em" color="currentColor" /></span>
+                  {avisos.duplicados[j.dni] && (
+                    <span title={`También en: ${avisos.duplicados[j.dni].filter(cid=>cid!==j.clubId).map(cid=>getNombreClub(cid)).join(", ")}`} style={{ color:"#c0392b", marginRight:4, cursor:"help" }}><Icono nombre="alerta" tam="1.2em" color="currentColor" /></span>
                   )}
                   {j.apellido}, {j.nombre}
                 </div>
@@ -594,7 +657,7 @@ export default function Inscriptos() {
               <col style={{ width:100 }} />
               <col style={{ width:90 }} />
               <col style={{ width:90 }} />
-              <col style={{ width:90 }} />
+              <col style={{ width:128 }} />
               <col style={{ width:80 }} />
             </colgroup>
             <thead style={{ background:"#f5f0e8" }}>
@@ -614,11 +677,11 @@ export default function Inscriptos() {
             </thead>
             <tbody>
               {loading && <tr><td colSpan={9} style={{ ...s.td, textAlign:"center", color:"#8a9eaa", padding:"2rem" }}>Cargando...</td></tr>}
-              {!loading && jugadores.length === 0 && <tr><td colSpan={9} style={{ ...s.td, textAlign:"center", color:"#8a9eaa", padding:"2rem" }}>No hay jugadores.</td></tr>}
+              {!loading && jugadores.length === 0 && <tr><td colSpan={9} style={{ ...s.td, textAlign:"center", color:"#4a6070", padding:"2rem" }}>{listaVacia}</td></tr>}
               {jugadoresPaginados.map(j => (
-                <tr key={j.id} onClick={() => setJugadorSeleccionado(j)} style={{ cursor:"pointer", background: fueraCategoriaIds.includes(j.id) ? "rgba(245, 158, 11, 0.18)" : "white" }}
+                <tr key={j.id} onClick={() => setJugadorSeleccionado(j)} style={{ cursor:"pointer", background: avisos.fuera.has(j.id) ? "rgba(245, 158, 11, 0.18)" : "white" }}
                   onMouseEnter={e => e.currentTarget.style.background="#f9f7f4"}
-                  onMouseLeave={e => e.currentTarget.style.background=fueraCategoriaIds.includes(j.id) ? "rgba(245, 158, 11, 0.18)" : "white"}>
+                  onMouseLeave={e => e.currentTarget.style.background=avisos.fuera.has(j.id) ? "rgba(245, 158, 11, 0.18)" : "white"}>
                   <td style={{ ...s.td, textAlign:"center" }} onClick={e => e.stopPropagation()}>
                     <input type="checkbox" checked={seleccionados.includes(j.id)} onChange={() => toggleSeleccion(j.id)} />
                   </td>
@@ -628,9 +691,9 @@ export default function Inscriptos() {
                     </div>
                   </td>
                   <td style={{ ...s.td, fontWeight:600, wordBreak:"break-word", textTransform:"uppercase" }}>
-                    {duplicados.includes(j.dni) && (
+                    {avisos.duplicados[j.dni] && (
                       <span
-                        title={`También en: ${(duplicadosInfo[j.dni] || []).filter(cid => cid !== j.clubId).map(cid => getNombreClub(cid)).join(", ")}`}
+                        title={`También en: ${avisos.duplicados[j.dni].filter(cid => cid !== j.clubId).map(cid => getNombreClub(cid)).join(", ")}`}
                         style={{ color:"#c0392b", marginRight:4, cursor:"help" }}
                       ><Icono nombre="alerta" tam="1em" color="currentColor" /></span>
                     )}
@@ -655,9 +718,9 @@ export default function Inscriptos() {
 
       {totalPaginas > 1 && (
         <div style={{ display:"flex", justifyContent:"center", gap:8, marginTop:"1rem" }}>
-          <button style={{ background:"none", border:"1px solid #ede5d5", borderRadius:8, padding:"6px 14px", cursor:"pointer", fontSize:13, color: pagina===1 ? "#8a9eaa" : "#1e3a4a" }} onClick={() => setPagina(p => Math.max(1,p-1))} disabled={pagina===1}>← Anterior</button>
-          <span style={{ fontSize:13, color:"#4a6070", padding:"6px 14px" }}>{pagina} / {totalPaginas}</span>
-          <button style={{ background:"none", border:"1px solid #ede5d5", borderRadius:8, padding:"6px 14px", cursor:"pointer", fontSize:13, color: pagina===totalPaginas ? "#8a9eaa" : "#1e3a4a" }} onClick={() => setPagina(p => Math.min(totalPaginas,p+1))} disabled={pagina===totalPaginas}>Siguiente →</button>
+          <button style={{ background:"none", border:"1px solid #ede5d5", borderRadius:8, padding:"6px 14px", cursor:"pointer", fontSize:13, color: paginaActual===1 ? "#8a9eaa" : "#1e3a4a" }} onClick={() => setPagina(paginaActual - 1)} disabled={paginaActual===1}>← Anterior</button>
+          <span style={{ fontSize:13, color:"#4a6070", padding:"6px 14px" }}>{paginaActual} / {totalPaginas}</span>
+          <button style={{ background:"none", border:"1px solid #ede5d5", borderRadius:8, padding:"6px 14px", cursor:"pointer", fontSize:13, color: paginaActual===totalPaginas ? "#8a9eaa" : "#1e3a4a" }} onClick={() => setPagina(paginaActual + 1)} disabled={paginaActual===totalPaginas}>Siguiente →</button>
         </div>
       )}
 
@@ -668,7 +731,7 @@ export default function Inscriptos() {
           clubes={clubes}
           defaultTorneoId={torneoFiltro}
           defaultClubId={clubFiltro}
-          defaultEstado={estadoFiltro}
+          defaultEstado={estadoFiltro === "revisar" ? "pendiente" : estadoFiltro}
           defaultCategoria={categoriaFiltro}
         />
       )}
