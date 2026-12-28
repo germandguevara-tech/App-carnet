@@ -69,12 +69,17 @@ export default function ModalReporte({ onClose, torneos, clubes, defaultTorneoId
     return torneos.find(t => t.id === torneoId)?.nombre || "";
   }
 
+  // La que está cargada en el torneo; si no tiene, el reporte sale sin año
+  function getTemporada() {
+    return String(torneos.find(t => t.id === torneoId)?.temporada || "");
+  }
+
   function buildHTML(logoBase64 = null) {
     return generarReporteHTML({
       jugadores: getJugadoresFiltrados(),
       clubes,
       torneoNombre: getTorneoNombre(),
-      temporada: new Date().getFullYear().toString(),
+      temporada: getTemporada(),
       clubFiltroId: clubId || null,
       logoBase64,
     });
@@ -100,7 +105,7 @@ export default function ModalReporte({ onClose, torneos, clubes, defaultTorneoId
       jugadores: getJugadoresFiltrados(),
       clubes,
       torneoNombre: getTorneoNombre(),
-      temporada: new Date().getFullYear().toString(),
+      temporada: getTemporada(),
       clubFiltroId: clubId || null,
       logoBase64,
     });
