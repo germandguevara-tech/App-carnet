@@ -8,7 +8,7 @@ import { textoVencimientoCarnet } from "../../utils/carnet";
 import { normalizarTexto, normalizarDNI } from "../../utils/texto";
 import ModalReporte from "./ModalReporte";
 import HistorialJugador from "./HistorialJugador";
-import { verificarReglas } from "../../utils/inscripcion";
+import { verificarReglas, rangoDeAnios, fueraDeRango } from "../../utils/inscripcion";
 import { cargarConfigGeneral, MOTIVOS_RECHAZO_DEFAULT } from "../../utils/config";
 
 const s = {
@@ -157,21 +157,15 @@ export default function Inscriptos() {
     if (torneoActual?.categorias) {
       const rangoMap = {};
       (torneoActual.categorias || []).forEach(c => {
-        if (typeof c === "object" && c.id && c.anioNacDesde && c.anioNacHasta) {
-          rangoMap[c.id] = { desde: parseInt(c.anioNacDesde), hasta: parseInt(c.anioNacHasta) };
-        }
+        const rango = typeof c === "object" && c.id ? rangoDeAnios(c) : null;
+        if (rango) rangoMap[c.id] = rango;
       });
       const nombreToId = {};
       todasCategorias.forEach(c => { nombreToId[c.nombre] = c.id; });
       listaTorneo.forEach(j => {
-        if (!j.fechaNacimiento) return;
-        const anioNac = parseInt(j.fechaNacimiento.split("-")[0]);
-        if (!anioNac) return;
         const catId = nombreToId[j.categoria];
         if (!catId) return;
-        const rango = rangoMap[catId];
-        if (!rango) return;
-        if (anioNac < rango.desde || anioNac > rango.hasta) fueraCat.push(j.id);
+        if (fueraDeRango(rangoMap[catId], j.fechaNacimiento)) fueraCat.push(j.id);
       });
     }
     setFueraCategoriaIds(fueraCat);
@@ -228,7 +222,7 @@ export default function Inscriptos() {
     const j = jugadorSeleccionado?.id === id ? jugadorSeleccionado : jugadores.find(x => x.id === id);
     if (j && ["inactivo", "reactivacion_solicitada"].includes(j.estado) && ["habilitado", "pendiente"].includes(estado)) {
       const torneo = torneos.find(t => t.id === j.torneoId);
-      const errores = await verificarReglas({ dni: j.dni, torneo, torneoId: j.torneoId, clubId: j.clubId, categorias: todasCategorias, categoriaNombre: j.categoria, excluirId: id });
+      const errores = await verificarReglas({ dni: j.dni, torneo, torneoId: j.torneoId, clubId: j.clubId, categorias: todasCategorias, categoriaNombre: j.categoria, fechaNacimiento: j.fechaNacimiento, excluirId: id });
       if (errores.length > 0 && !confirm(`• ${errores.join("\n• ")}\n\n¿Reactivarlo igual?`)) return;
     }
     await updateDoc(doc(db, "jugadores_carnet", id), { estado, motivoRechazo: motivo, revisadoEn: new Date() });
@@ -309,10 +303,10 @@ export default function Inscriptos() {
       alert("Completá todos los datos antes de guardar.");
       return;
     }
-    // Si cambia el DNI o la categoría, se revisan las reglas del torneo (otro club, pases, cupo)
-    if (dni !== j.dni || categoria !== j.categoria) {
+    // Si cambia el DNI, la fecha o la categoría, se revisan las reglas del torneo (años, otro club, pases, cupo)
+    if (dni !== j.dni || categoria !== j.categoria || datosEdit.fechaNacimiento !== j.fechaNacimiento) {
       const torneo = torneos.find(t => t.id === j.torneoId);
-      const errores = await verificarReglas({ dni, torneo, torneoId: j.torneoId, clubId: j.clubId, categorias: todasCategorias, categoriaNombre: categoria, excluirId: j.id });
+      const errores = await verificarReglas({ dni, torneo, torneoId: j.torneoId, clubId: j.clubId, categorias: todasCategorias, categoriaNombre: categoria, fechaNacimiento: datosEdit.fechaNacimiento, excluirId: j.id });
       if (errores.length > 0 && !confirm(`• ${errores.join("\n• ")}\n\n¿Guardar igual?`)) return;
     }
     const { torneoNombre, clubNombre } = carpetaDriveDe(j, torneos, clubes);

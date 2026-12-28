@@ -85,6 +85,32 @@ function permitePases(torneo, categorias, nombre) {
   return item?.permitePases === true;
 }
 
+// Años de nacimiento permitidos en una categoría del torneo (item = { anioNacDesde, anioNacHasta }).
+// Devuelve null si no tiene años cargados. Si tiene uno solo, el otro extremo queda abierto.
+function rangoDeAnios(item) {
+  const desde = parseInt(item?.anioNacDesde) || null, hasta = parseInt(item?.anioNacHasta) || null;
+  if (!desde && !hasta) return null;
+  return desde && hasta && desde > hasta ? { desde: hasta, hasta: desde } : { desde, hasta };
+}
+
+function fueraDeRango(rango, fechaNacimiento) {
+  const anio = parseInt(String(fechaNacimiento || "").slice(0, 4));
+  if (!rango || !anio) return false;
+  return (rango.desde !== null && anio < rango.desde) || (rango.hasta !== null && anio > rango.hasta);
+}
+
+// Año de nacimiento, si el torneo tiene prendida la opción "controlarAnios" (igual que src/utils/inscripcion.js).
+// Vale para todas las categorías (también técnicos y delegados) que tengan años cargados.
+function errorDeAnio(torneo, categorias, categoria, fechaNacimiento) {
+  if (torneo.controlarAnios !== true) return null;
+  const id = categorias.find(c => c.nombre === categoria)?.id;
+  const rango = rangoDeAnios((torneo.categorias || []).find(c => typeof c === "object" && c.id === id));
+  if (!fueraDeRango(rango, fechaNacimiento)) return null;
+  const { desde, hasta } = rango;
+  const permitidos = !hasta ? `desde ${desde}` : !desde ? `hasta ${hasta}` : desde === hasta ? `en ${desde}` : `entre ${desde} y ${hasta}`;
+  return `Nació en ${String(fechaNacimiento).slice(0, 4)} y la categoría ${categoria} es para nacidos ${permitidos}`;
+}
+
 // Categorías con el cupo completo para este club
 async function categoriasLlenas(db, ctx, clubId, torneoId, excluirId) {
   const conMax = ctx.categorias
@@ -102,14 +128,18 @@ async function categoriasLlenas(db, ctx, clubId, torneoId, excluirId) {
   return conMax.filter(c => (ocupados[c.nombre] || 0) >= c.max).map(c => c.nombre);
 }
 
-// Controles: otro club / pases, cupo y "ya inscripto en este club".
+// Controles: año de nacimiento, otro club / pases, cupo y "ya inscripto en este club".
 // Devuelve { error } o { existentes } (registros del mismo DNI en este club y torneo).
-async function revisar(db, ctx, { dni, clubId, torneoId, categoria, excluirId, msjYaInscripto }) {
+async function revisar(db, ctx, { dni, clubId, torneoId, categoria, fechaNacimiento, excluirId, msjYaInscripto }) {
   const tipoNuevo = tipoDe(ctx.categorias, categoria);
   const snapDni = await db.collection("jugadores_carnet").where("dni", "==", dni).where("torneoId", "==", torneoId).get();
   const registros = snapDni.docs.filter(d => d.id !== excluirId).map(d => ({ id: d.id, ...d.data() }));
 
   const errores = [];
+
+  // Año de nacimiento de la categoría
+  const errorAnio = errorDeAnio(ctx.torneo, ctx.categorias, categoria, fechaNacimiento);
+  if (errorAnio) errores.push(errorAnio);
 
   // Otro club (solo categorías de jugadores, y si el torneo no permite varios clubes)
   if (ctx.torneo.permitirVariosClubes !== true && tipoNuevo === "jugador") {
@@ -132,7 +162,7 @@ async function revisar(db, ctx, { dni, clubId, torneoId, categoria, excluirId, m
     if (ocupados >= max) errores.push(`El cupo de la categoría ${categoria} ya está completo (máximo ${max})`);
   }
 
-  if (errores.length > 0) return { error: errores.join(". ") };
+  if (errores.length > 0) return { error: errores.join("\n") };
 
   // Ya inscripto en este club
   const existentes = registros.filter(j => j.clubId === clubId);
@@ -232,7 +262,7 @@ exports.enviarInscripcionPublica = onCall(async (request) => {
   if (!ctx.categorias.some(c => c.nombre === categoria)) return { ok: false, error: "La categoría no es válida para este torneo" };
 
   const revision = await revisar(db, ctx, {
-    dni, clubId, torneoId, categoria,
+    dni, clubId, torneoId, categoria, fechaNacimiento,
     excluirId: jugadorRechazado?.id,
     msjYaInscripto: tipo === "inscripcion" ? "Ya estás inscripto en este club" : "Ya hay un jugador con ese DNI inscripto en este club",
   });

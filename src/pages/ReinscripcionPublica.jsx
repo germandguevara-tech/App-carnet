@@ -6,6 +6,7 @@ import { normalizarTexto, normalizarDNI } from "../utils/texto";
 import { useParams } from "react-router-dom";
 import ImageCropper from "../components/ImageCropper";
 import MarcoFoto from "../components/MarcoFoto";
+import CuadroError from "../components/CuadroError";
 import { leerDatosDNI } from "../utils/dni";
 import { ordenarCategorias, sugerirCategoria } from "../utils/categorias";
 
@@ -242,6 +243,7 @@ export default function ReinscripcionPublica() {
 
   return (
     <div style={{ minHeight:"100vh", background:"#f5f0e8", fontFamily:"sans-serif" }}>
+      <CuadroError mensaje={error} onCerrar={() => setError("")} />
       {mostrarInstrucciones && (
         <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.7)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:2000, padding:"5vh 5vw", boxSizing:"border-box" }}>
           <div style={{ background:"#1a2f4a", borderRadius:16, width:"100%", height:"100%", display:"flex", flexDirection:"column", overflow:"hidden", position:"relative" }}>
@@ -339,7 +341,6 @@ export default function ReinscripcionPublica() {
                     </MarcoFoto>
                   </div>
                 </div>
-                {error && <div style={{ color:"#c0392b", fontSize:13 }}>{error}</div>}
                 <button style={{ ...estilos.btn, opacity: procesando ? 0.7 : 1 }} onClick={irPaso2} disabled={procesando}>
                   {procesando ? "Leyendo datos..." : "Siguiente →"}
                 </button>
@@ -370,7 +371,6 @@ export default function ReinscripcionPublica() {
                     })}
                   </select>
                 </div>
-                {error && <div style={{ color:"#c0392b", fontSize:13 }}>{error}</div>}
                 {categoriaAuto && datos.categoria && (
                   <div style={{ fontSize:12, color:"#1a6e4a", marginTop:-8 }}>✓ Sugerida por la fecha de nacimiento. Podés cambiarla.</div>
                 )}
@@ -398,7 +398,6 @@ export default function ReinscripcionPublica() {
                     )}
                   </MarcoFoto>
                 </div>
-                {error && <div style={{ color:"#c0392b", fontSize:13 }}>{error}</div>}
                 <button style={{ ...estilos.btn, opacity: loading ? 0.7 : 1 }} onClick={confirmarReinscripcion} disabled={loading}>
                   {loading ? progreso || "Enviando..." : "Confirmar reinscripción"}
                 </button>

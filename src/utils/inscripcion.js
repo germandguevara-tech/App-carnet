@@ -12,6 +12,33 @@ export function categoriaPermitePases(torneo, categorias, categoriaNombre) {
   return item?.permitePases === true;
 }
 
+// Años de nacimiento permitidos en una categoría del torneo (item = { anioNacDesde, anioNacHasta }).
+// Devuelve null si no tiene años cargados. Si tiene uno solo, el otro extremo queda abierto.
+export function rangoDeAnios(item) {
+  const desde = parseInt(item?.anioNacDesde) || null, hasta = parseInt(item?.anioNacHasta) || null;
+  if (!desde && !hasta) return null;
+  return desde && hasta && desde > hasta ? { desde: hasta, hasta: desde } : { desde, hasta };
+}
+
+export function fueraDeRango(rango, fechaNacimiento) {
+  const anio = parseInt(String(fechaNacimiento || "").slice(0, 4));
+  if (!rango || !anio) return false;
+  return (rango.desde !== null && anio < rango.desde) || (rango.hasta !== null && anio > rango.hasta);
+}
+
+// Revisa el año de nacimiento, si el torneo tiene prendida la opción "controlarAnios".
+// Vale para todas las categorías (también técnicos y delegados) que tengan años cargados.
+// Devuelve null si puede, o el mensaje de error si no.
+export function verificarAnio({ torneo, categorias, categoriaNombre, fechaNacimiento }) {
+  if (torneo?.controlarAnios !== true) return null;
+  const catId = categorias.find(c => c.nombre === categoriaNombre)?.id;
+  const rango = rangoDeAnios((torneo.categorias || []).find(c => typeof c === "object" && c.id === catId));
+  if (!fueraDeRango(rango, fechaNacimiento)) return null;
+  const { desde, hasta } = rango;
+  const permitidos = !hasta ? `desde ${desde}` : !desde ? `hasta ${hasta}` : desde === hasta ? `en ${desde}` : `entre ${desde} y ${hasta}`;
+  return `Nació en ${String(fechaNacimiento).slice(0, 4)} y la categoría ${categoriaNombre} es para nacidos ${permitidos}`;
+}
+
 // Revisa si el DNI puede inscribirse en este club según las reglas del torneo.
 // Devuelve null si puede, o el mensaje de error si no.
 // - torneo: datos del torneo (permitirVariosClubes, noPermitirPases, categorias)
@@ -88,10 +115,12 @@ export async function verificarCupo({ torneo, torneoId, clubId, categorias, cate
   return null;
 }
 
-// Corre todas las reglas (otro club / pases y cupo) y devuelve la lista de avisos.
+// Corre todas las reglas (año de nacimiento, otro club / pases y cupo) y devuelve la lista de avisos.
 // Lista vacía = puede inscribirse.
 export async function verificarReglas(args) {
   const errores = [];
+  const anio = verificarAnio(args);
+  if (anio) errores.push(anio);
   const otroClub = await verificarOtroClub(args);
   if (otroClub) errores.push(otroClub);
   const cupo = await verificarCupo(args);
@@ -108,6 +137,6 @@ export async function verificarReactivacion(jugador) {
   const categorias = snapCats.docs.map(d => ({ id:d.id, ...d.data() }));
   return verificarReglas({
     dni: jugador.dni, torneo: torneoSnap.data(), torneoId: jugador.torneoId, clubId: jugador.clubId,
-    categorias, categoriaNombre: jugador.categoria, excluirId: jugador.id,
+    categorias, categoriaNombre: jugador.categoria, fechaNacimiento: jugador.fechaNacimiento, excluirId: jugador.id,
   });
 }
