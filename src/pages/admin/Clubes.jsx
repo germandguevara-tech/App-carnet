@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { db, authSecondary, functions } from "../../firebase";
 import { collection, addDoc, getDocs, doc, setDoc, updateDoc, deleteDoc, orderBy, query, where, limit } from "firebase/firestore";
+import { ordenarPorNombre } from "../../utils/texto";
 import { createUserWithEmailAndPassword, signOut } from "firebase/auth";
 import { httpsCallable } from "firebase/functions";
 import { subirFotoADrive, urlVisualizacion, eliminarArchivosDeDrive, idDeUrlDrive, renombrarCarpetaEnDrive, renombrarArchivoPorId } from "../../utils/drive";
@@ -502,7 +503,7 @@ export default function Clubes() {
 
   async function cargarDatos() {
     const snapC = await getDocs(query(collection(db, "clubes_carnet"), orderBy("nombre")));
-    setClubes(snapC.docs.map(d => ({ id:d.id, ...d.data() })));
+    setClubes(ordenarPorNombre(snapC.docs.map(d => ({ id:d.id, ...d.data() }))));
     const snapT = await getDocs(collection(db, "torneos_carnet"));
     setTorneos(snapT.docs.map(d => ({ id:d.id, ...d.data() })));
   }

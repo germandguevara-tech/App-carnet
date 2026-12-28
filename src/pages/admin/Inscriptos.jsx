@@ -5,7 +5,7 @@ import FotoPrivada from "../../components/FotoPrivada";
 import { urlVisualizacion, renombrarArchivoPorId, carpetaDriveDe, idDeUrlDrive, nombresArchivosGuardados, nombresArchivosJugador, eliminarArchivosDeDrive } from "../../utils/drive";
 import { descargarExcel } from "../../utils/excel";
 import { textoVencimientoCarnet } from "../../utils/carnet";
-import { normalizarTexto, normalizarDNI } from "../../utils/texto";
+import { normalizarTexto, normalizarDNI, compararNombres, ordenarPorNombre } from "../../utils/texto";
 import ModalReporte from "./ModalReporte";
 import HistorialJugador from "./HistorialJugador";
 import { verificarReglas, esIncorporacion, mitadDeAnioActiva } from "../../utils/inscripcion";
@@ -182,7 +182,7 @@ export default function Inscriptos() {
     setMotivoRechazo(config.motivosRechazo[0]);
     const listaTorneos = snapT.docs.map(d => ({ id:d.id, ...d.data() }));
     setTorneos(listaTorneos);
-    setClubes(snapC.docs.map(d => ({ id:d.id, ...d.data() })));
+    setClubes(ordenarPorNombre(snapC.docs.map(d => ({ id:d.id, ...d.data() }))));
     setTodasCategorias(snapCats.docs.map(d => ({ id:d.id, ...d.data() })));
     // El último que se usó; si ya no está o se archivó, el primero activo
     let ultimo = "";
@@ -239,7 +239,7 @@ export default function Inscriptos() {
       const dniB = parseInt(String(b.dni || "").replace(/\./g, ""), 10) || 0;
       cmp = dniA - dniB;
     } else if (campo === "club") {
-      cmp = getNombreClub(a.clubId).localeCompare(getNombreClub(b.clubId));
+      cmp = compararNombres(getNombreClub(a.clubId), getNombreClub(b.clubId));
     } else {
       const fechaA = a.creadoEn?.toDate ? a.creadoEn.toDate() : new Date(a.creadoEn || 0);
       const fechaB = b.creadoEn?.toDate ? b.creadoEn.toDate() : new Date(b.creadoEn || 0);
@@ -414,7 +414,7 @@ export default function Inscriptos() {
   const avisosVisibles = AVISOS.map(([id, texto]) => [id, texto, contar(id)]).filter(([id, , n]) => n > 0 || estadoFiltro === id);
   const hayFiltros = !!(busqueda || clubFiltro || categoriaFiltro || esAviso(estadoFiltro));
   const encontradosEnTorneo = busqueda.trim() ? listaTorneo.filter(j => coincideBusqueda(j, busqueda)).length : 0;
-  const porNombre = (a, b) => (a.nombre || "").localeCompare(b.nombre || "");
+  const porNombre = (a, b) => compararNombres(a.nombre, b.nombre);
   const torneosEnUso = torneos.filter(t => t.estado !== "archivado").sort(porNombre);
   const torneosArchivados = torneos.filter(t => t.estado === "archivado").sort(porNombre);
   const opcionesTorneo = lista => lista.map(t => <option key={t.id} value={t.id}>{t.nombre}</option>);

@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { db } from "../../firebase";
 import { collection, getDocs, doc, getDoc, query, where } from "firebase/firestore";
+import { ordenarPorNombre } from "../../utils/texto";
 import CarnetCard from "../../components/CarnetCard";
 import { ordenarNombresCategorias } from "../../utils/categorias";
 
@@ -15,7 +16,7 @@ export default function CarnetViz({ userData, torneoNombre, torneoVenceAnio, onV
 
   async function cargarDatos() {
     const snapClubes = await getDocs(query(collection(db, "clubes_carnet"), where("torneoId", "==", userData.torneoId)));
-    setClubes(snapClubes.docs.map(d => ({ id:d.id, ...d.data() })));
+    setClubes(ordenarPorNombre(snapClubes.docs.map(d => ({ id:d.id, ...d.data() }))));
 
     const snap = await getDocs(query(
       collection(db, "jugadores_carnet"),

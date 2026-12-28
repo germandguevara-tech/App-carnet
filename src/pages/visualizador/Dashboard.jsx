@@ -4,6 +4,7 @@ import { signOut } from "firebase/auth";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { collection, getDocs, doc, getDoc, query, where } from "firebase/firestore";
+import { ordenarPorNombre } from "../../utils/texto";
 
 function useIsMobile() {
   const [isMobile, setIsMobile] = useState(() => window.innerWidth <= 768);
@@ -54,7 +55,7 @@ export default function VisualizadorDashboard() {
     if (torneoSnap.exists()) { setTorneoNombre(torneoSnap.data().nombre); setTorneoVenceAnio(torneoSnap.data().carnetVenceAnio || ""); }
 
     const snapClubes = await getDocs(query(collection(db, "clubes_carnet"), where("torneoId", "==", userData.torneoId)));
-    setClubes(snapClubes.docs.map(d => ({ id:d.id, ...d.data() })));
+    setClubes(ordenarPorNombre(snapClubes.docs.map(d => ({ id:d.id, ...d.data() }))));
 
     const estadosVisibles = userData.estadosVisibles || [];
     if (estadosVisibles.length > 0) {
