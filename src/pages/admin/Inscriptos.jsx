@@ -8,7 +8,7 @@ import { textoVencimientoCarnet } from "../../utils/carnet";
 import { normalizarTexto, normalizarDNI } from "../../utils/texto";
 import ModalReporte from "./ModalReporte";
 import HistorialJugador from "./HistorialJugador";
-import { verificarReglas, rangoDeAnios, fueraDeRango } from "../../utils/inscripcion";
+import { verificarReglas, rangoDeAnios, fueraDeRango, esIncorporacion, inicioIncorporaciones, mitadDeAnioActiva } from "../../utils/inscripcion";
 import { cargarConfigGeneral, MOTIVOS_RECHAZO_DEFAULT } from "../../utils/config";
 import Icono from "../../components/Icono";
 
@@ -36,6 +36,7 @@ const OPCIONES_ESTADO = [
   ["reactivacion_solicitada", "Reactivación"],
   ["duplicado_entre_clubes", "Duplicado entre clubes"],
   ["fuera_de_categoria", "Fuera de categoría"],
+  ["incorporacion", "Incorporaciones"], // solo si el torneo tiene inscripción de mitad de año
 ];
 
 function EtiquetaEstado({ estado, grande }) {
@@ -200,6 +201,7 @@ export default function Inscriptos() {
     base.forEach(j => { cont[j.estado] = (cont[j.estado] || 0) + 1; });
     cont.duplicado_entre_clubes = base.filter(j => dupInfo[j.dni]).length;
     cont.fuera_de_categoria = base.filter(j => fueraCat.includes(j.id)).length;
+    cont.incorporacion = base.filter(j => esIncorporacion(j, torneoActual)).length;
     setConteos(cont);
 
     lista = listaTorneo.slice();
@@ -207,6 +209,9 @@ export default function Inscriptos() {
       lista = lista.filter(j => dupInfo[j.dni]);
     } else if (estadoFiltro === "fuera_de_categoria") {
       lista = lista.filter(j => fueraCat.includes(j.id));
+      if (clubFiltro) lista = lista.filter(j => j.clubId === clubFiltro);
+    } else if (estadoFiltro === "incorporacion") {
+      lista = lista.filter(j => esIncorporacion(j, torneos.find(t => t.id === torneoFiltro)));
       if (clubFiltro) lista = lista.filter(j => j.clubId === clubFiltro);
     } else {
       if (clubFiltro) lista = lista.filter(j => j.clubId === clubFiltro);
@@ -226,10 +231,14 @@ export default function Inscriptos() {
       const errores = await verificarReglas({ dni: j.dni, torneo, torneoId: j.torneoId, clubId: j.clubId, categorias: todasCategorias, categoriaNombre: j.categoria, fechaNacimiento: j.fechaNacimiento, excluirId: id });
       if (errores.length > 0 && !confirm(`• ${errores.join("\n• ")}\n\n¿Reactivarlo igual?`)) return;
     }
-    await updateDoc(doc(db, "jugadores_carnet", id), { estado, motivoRechazo: motivo, revisadoEn: new Date() });
+    // El que vuelve a mitad de año ocupa una incorporación: se anota desde cuándo
+    const vuelve = j && ["inactivo", "reactivacion_solicitada"].includes(j.estado) && ["habilitado", "pendiente"].includes(estado)
+      && mitadDeAnioActiva(torneos.find(t => t.id === j.torneoId));
+    const cambios = { estado, motivoRechazo: motivo, ...(vuelve ? { incorporadoEn: new Date() } : {}) };
+    await updateDoc(doc(db, "jugadores_carnet", id), { ...cambios, revisadoEn: new Date() });
     await cargarJugadores();
     if (jugadorSeleccionado?.id === id) {
-      setJugadorSeleccionado(prev => ({ ...prev, estado, motivoRechazo: motivo }));
+      setJugadorSeleccionado(prev => ({ ...prev, ...cambios }));
     }
   }
 
@@ -307,7 +316,7 @@ export default function Inscriptos() {
     // Si cambia el DNI, la fecha o la categoría, se revisan las reglas del torneo (años, otro club, pases, cupo)
     if (dni !== j.dni || categoria !== j.categoria || datosEdit.fechaNacimiento !== j.fechaNacimiento) {
       const torneo = torneos.find(t => t.id === j.torneoId);
-      const errores = await verificarReglas({ dni, torneo, torneoId: j.torneoId, clubId: j.clubId, categorias: todasCategorias, categoriaNombre: categoria, fechaNacimiento: datosEdit.fechaNacimiento, excluirId: j.id });
+      const errores = await verificarReglas({ dni, torneo, torneoId: j.torneoId, clubId: j.clubId, categorias: todasCategorias, categoriaNombre: categoria, fechaNacimiento: datosEdit.fechaNacimiento, excluirId: j.id, fichaActual: j });
       if (errores.length > 0 && !confirm(`• ${errores.join("\n• ")}\n\n¿Guardar igual?`)) return;
     }
     const { torneoNombre, clubNombre } = carpetaDriveDe(j, torneos, clubes);
@@ -397,6 +406,9 @@ export default function Inscriptos() {
     } else if (estadoFiltro === "fuera_de_categoria") {
       lista = lista.filter(j => fueraCategoriaIds.includes(j.id));
       if (clubFiltro) lista = lista.filter(j => j.clubId === clubFiltro);
+    } else if (estadoFiltro === "incorporacion") {
+      lista = lista.filter(j => esIncorporacion(j, torneos.find(t => t.id === torneoFiltro)));
+      if (clubFiltro) lista = lista.filter(j => j.clubId === clubFiltro);
     } else {
       if (clubFiltro) lista = lista.filter(j => j.clubId === clubFiltro);
       if (estadoFiltro) lista = lista.filter(j => j.estado === estadoFiltro);
@@ -427,7 +439,7 @@ export default function Inscriptos() {
   // ─── Filtros selects (compartido mobile/desktop) ─────────────────────────────
   const selectEstado = estilo => (
     <select style={estilo} value={estadoFiltro} onChange={e => setEstadoFiltro(e.target.value)}>
-      {OPCIONES_ESTADO.map(([valor, texto]) => (
+      {OPCIONES_ESTADO.filter(([valor]) => valor !== "incorporacion" || estadoFiltro === valor || inicioIncorporaciones(torneoActual)).map(([valor, texto]) => (
         <option key={valor} value={valor}>{texto} ({conteos[valor] || 0})</option>
       ))}
     </select>
@@ -730,6 +742,7 @@ export default function Inscriptos() {
                       { label:"Categoría", val:jugadorSeleccionado.categoria },
                       { label:"Club", val:getNombreClub(jugadorSeleccionado.clubId) },
                       { label:"Inscripto", val: jugadorSeleccionado.creadoEn?.toDate ? jugadorSeleccionado.creadoEn.toDate().toLocaleDateString("es-AR") : "—" },
+                      ...(esIncorporacion(jugadorSeleccionado, torneos.find(t => t.id === jugadorSeleccionado.torneoId)) ? [{ label:"Mitad de año", val:"Incorporación" }] : []),
                     ].map(d => (
                       <div key={d.label} style={{ display:"flex", gap:8, fontSize:13 }}>
                         <span style={{ color:"#8a9eaa", width:80 }}>{d.label}</span>

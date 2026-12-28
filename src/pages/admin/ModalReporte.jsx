@@ -35,7 +35,7 @@ export default function ModalReporte({ onClose, torneos, clubes, defaultTorneoId
   const [torneoId, setTorneoId]     = useState(defaultTorneoId || "");
   const [clubId, setClubId]         = useState(defaultClubId || "");
   const [categoria, setCategoria]   = useState(defaultCategoria || "");
-  const [estado, setEstado]         = useState(defaultEstado && !["duplicado_entre_clubes","fuera_de_categoria"].includes(defaultEstado) ? defaultEstado : "");
+  const [estado, setEstado]         = useState(defaultEstado && !["duplicado_entre_clubes","fuera_de_categoria","incorporacion"].includes(defaultEstado) ? defaultEstado : "");
   const [jugadoresTodos, setJugadoresTodos] = useState([]);
   const [cargando, setCargando]     = useState(false);
   const [generando, setGenerando]   = useState(""); // "pdf" o "imprimir" mientras se arma

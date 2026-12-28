@@ -4,6 +4,8 @@ import { collection, addDoc, getDocs, doc, setDoc, updateDoc, deleteDoc, orderBy
 import { createUserWithEmailAndPassword, signOut } from "firebase/auth";
 import { httpsCallable } from "firebase/functions";
 import { subirFotoADrive, urlVisualizacion, eliminarArchivosDeDrive, idDeUrlDrive, renombrarCarpetaEnDrive, renombrarArchivoPorId } from "../../utils/drive";
+import { inicioIncorporaciones, maxIncorporaciones, usoIncorporaciones, jugadoresDelClub } from "../../utils/inscripcion";
+import { ordenarCategorias } from "../../utils/categorias";
 import Icono from "../../components/Icono";
 
 const s = {
@@ -263,7 +265,56 @@ function ModalUsuarios({ club, onClose, torneos }) {
   );
 }
 
+// Lugares extra de mitad de año para un club (por ejemplo, por una lesión). Se guardan en el
+// torneo, así no pasan a la edición siguiente. extra: { categoriaId: cantidad }
+function LugaresExtra({ club, torneo, extra, onChange }) {
+  const [filas, setFilas] = useState(null); // [{ id, nombre, base, usadas }]
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    (async () => {
+      const [snapCats, jugadores] = await Promise.all([
+        getDocs(collection(db, "categorias_carnet")),
+        jugadoresDelClub(club.uid, club.torneoId),
+      ]);
+      const ids = (torneo.categorias || []).map(c => typeof c === "string" ? c : c.id);
+      const categorias = ordenarCategorias(snapCats.docs.map(d => ({ id:d.id, ...d.data() })).filter(c => ids.includes(c.id)));
+      const uso = usoIncorporaciones({ torneo, categorias, clubId: club.uid, jugadores });
+      const sinExtras = { ...torneo, incorporacionesExtra: {} };
+      setFilas(categorias
+        .map(c => ({ id:c.id, nombre:c.nombre, base: maxIncorporaciones(sinExtras, c, club.uid), usadas: uso.find(u => u.id === c.id)?.usadas || 0 }))
+        .filter(c => c.base !== null));
+    })().catch(e => setError("No se pudieron cargar las incorporaciones: " + e.message));
+  }, [club.uid, club.torneoId, torneo]);
+
+  return (
+    <div style={{ marginBottom:"1.25rem" }}>
+      <label style={{ ...s.label, marginBottom:2 }}>Lugares extra de mitad de año</label>
+      <div style={{ fontSize:12, color:"#8a9eaa", marginBottom:8 }}>Se suman a las incorporaciones del torneo, solo para este club.</div>
+      {error ? <div style={{ fontSize:12, color:"#c0392b" }}>{error}</div>
+        : !filas ? <div style={{ fontSize:12, color:"#8a9eaa" }}>Cargando...</div>
+        : filas.length === 0 ? <div style={{ fontSize:12, color:"#8a9eaa" }}>El torneo todavía no tiene cargado cuántas incorporaciones se permiten.</div>
+        : (
+          <div style={{ border:"1px solid #ede5d5", borderRadius:8, maxHeight:220, overflowY:"auto" }}>
+            {filas.map(f => (
+              <div key={f.id} style={{ display:"flex", alignItems:"center", gap:10, padding:"6px 12px", borderBottom:"1px solid #f5f0e8", fontSize:13, color:"#1e3a4a" }}>
+                <strong style={{ flex:1, minWidth:0 }}>{f.nombre}</strong>
+                <span style={{ fontSize:12, color:"#8a9eaa", whiteSpace:"nowrap" }}>usó {f.usadas} de {f.base + (parseInt(extra[f.id]) || 0)}</span>
+                <input type="number" min="0" aria-label={`Lugares extra en ${f.nombre}`} placeholder="+0" value={extra[f.id] ?? ""}
+                  onChange={e => onChange({ ...extra, [f.id]: e.target.value })}
+                  style={{ width:58, padding:"5px 6px", border:"1.5px solid #ede5d5", borderRadius:6, fontSize:13, outline:"none", boxSizing:"border-box" }} />
+              </div>
+            ))}
+          </div>
+        )}
+    </div>
+  );
+}
+
 function ModalEditarClub({ club, torneos, onClose }) {
+  const torneo = torneos.find(t => t.id === club.torneoId);
+  const [extra, setExtra] = useState(torneo?.incorporacionesExtra?.[club.uid] || {});
+  const [extraCambiado, setExtraCambiado] = useState(false);
   const [nombre, setNombre] = useState(club.nombre);
   const [archivo, setArchivo] = useState(null);
   const [preview, setPreview] = useState(null);
@@ -335,6 +386,10 @@ function ModalEditarClub({ club, torneos, onClose }) {
         updates.logoUrl = url;
       }
       await updateDoc(doc(db, "clubes_carnet", club.id), updates);
+      if (extraCambiado) {
+        const limpio = Object.fromEntries(Object.entries(extra).map(([id, n]) => [id, parseInt(n) || 0]).filter(([, n]) => n > 0));
+        await updateDoc(doc(db, "torneos_carnet", club.torneoId), { [`incorporacionesExtra.${club.uid}`]: limpio });
+      }
       // El logo anterior va a la papelera de Drive (si es otro archivo)
       const idViejo = idDeUrlDrive(club.logoUrl);
       if (archivo && idViejo && idViejo !== idDeUrlDrive(updates.logoUrl)) {
@@ -379,7 +434,7 @@ function ModalEditarClub({ club, torneos, onClose }) {
 
   return (
     <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.5)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:1000 }}>
-      <div style={{ background:"white", borderRadius:16, padding:"2rem", width:"100%", maxWidth:400 }}>
+      <div style={{ background:"white", borderRadius:16, padding:"2rem", width:"100%", maxWidth:464, maxHeight:"92vh", overflowY:"auto", boxSizing:"border-box" }}>
         <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:"1.25rem" }}>
           <div style={{ fontSize:16, fontWeight:600, color:"#1e3a4a" }}><Icono nombre="lapiz" texto color="#a8842c" />Editar club</div>
           <button onClick={onClose} style={{ background:"none", border:"none", fontSize:22, cursor:"pointer", color:"#8a9eaa" }}>×</button>
@@ -407,6 +462,10 @@ function ModalEditarClub({ club, torneos, onClose }) {
             <input type="file" accept="image/*" onChange={handleFile} style={{ fontSize:13 }} />
           </div>
         </div>
+
+        {inicioIncorporaciones(torneo) && (
+          <LugaresExtra club={club} torneo={torneo} extra={extra} onChange={v => { setExtra(v); setExtraCambiado(true); }} />
+        )}
 
         {error && <div style={{ color:"#c0392b", fontSize:12, marginBottom:10 }}>{error}</div>}
         <div style={{ display:"flex", gap:8 }}>

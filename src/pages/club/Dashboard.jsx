@@ -5,6 +5,8 @@ import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { collection, getDocs, query, where, doc, getDoc } from "firebase/firestore";
 import { urlVisualizacion } from "../../utils/drive";
+import { usoIncorporaciones, mitadDeAnioActiva } from "../../utils/inscripcion";
+import { ordenarCategorias } from "../../utils/categorias";
 import Inscripcion from "./Inscripcion";
 import MisJugadores from "./MisJugadores";
 import Carnets from "./Carnets";
@@ -22,6 +24,7 @@ export default function ClubDashboard() {
   const [torneoActivo, setTorneoActivo] = useState(null);
   const [carnetsTorneo, setCarnetsTorneo] = useState(true);
   const [toast, setToast] = useState("");
+  const [incorporaciones, setIncorporaciones] = useState([]); // uso por categoría, a mitad de año
   // Carnets: tienen que estar prendidos en el torneo y en el club
   const verCarnets = carnetsTorneo && clubData?.carnetsActivos !== false;
 
@@ -29,6 +32,7 @@ export default function ClubDashboard() {
 
   async function cargarDatos() {
     if (!userData?.clubId) return;
+    let torneo = null;
     const snapClub = await getDocs(query(collection(db, "clubes_carnet"), where("uid", "==", userData.clubId)));
     if (!snapClub.empty) {
       const club = snapClub.docs[0].data();
@@ -36,6 +40,7 @@ export default function ClubDashboard() {
       if (club.torneoId) {
         const torneoSnap = await getDoc(doc(db, "torneos_carnet", club.torneoId));
         if (torneoSnap.exists()) {
+          torneo = torneoSnap.data();
           setTorneoActivo(torneoSnap.data().estado === "activo");
           setTorneoNombre(torneoSnap.data().nombre || "");
           setCarnetsTorneo(torneoSnap.data().carnetsActivos !== false);
@@ -45,7 +50,7 @@ export default function ClubDashboard() {
     const torneoActualId = snapClub.empty ? null : snapClub.docs[0].data().torneoId;
     const snap = await getDocs(query(collection(db, "jugadores_carnet"), where("clubId", "==", userData.clubId)));
     // Solo los jugadores del torneo actual del club (no los de ediciones anteriores)
-    const jugadores = snap.docs.map(d => d.data()).filter(j => !torneoActualId || j.torneoId === torneoActualId);
+    const jugadores = snap.docs.map(d => ({ id:d.id, ...d.data() })).filter(j => !torneoActualId || j.torneoId === torneoActualId);
     setStats({
       total: jugadores.length,
       pendientes: jugadores.filter(j => j.estado === "pendiente").length,
@@ -54,6 +59,12 @@ export default function ClubDashboard() {
       // Los que no entran en las otras tarjetas, para que cierre el total
       bajas: jugadores.filter(j => ["baja_solicitada", "inactivo", "reactivacion_solicitada"].includes(j.estado)).length,
     });
+    if (mitadDeAnioActiva(torneo)) {
+      const ids = (torneo.categorias || []).map(c => typeof c === "string" ? c : c.id);
+      const snapCats = await getDocs(collection(db, "categorias_carnet"));
+      const categorias = ordenarCategorias(snapCats.docs.map(d => ({ id:d.id, ...d.data() })).filter(c => ids.includes(c.id)));
+      setIncorporaciones(usoIncorporaciones({ torneo, categorias, clubId: userData.clubId, jugadores }).filter(c => c.max > 0));
+    } else setIncorporaciones([]);
   }
 
   function mostrarToast(msg) {
@@ -121,6 +132,22 @@ export default function ClubDashboard() {
                 </div>
               ))}
             </div>
+            {puedeInscribir && incorporaciones.length > 0 && (
+              <div style={{ background:"white", borderRadius:12, padding:"12px 14px", border:"1px solid #ede5d5", marginBottom:"1.25rem" }}>
+                <div style={{ fontSize:13, fontWeight:600, color:"#1e3a4a" }}><Icono nombre="personaMas" texto color="#a8842c" />Incorporaciones de mitad de año</div>
+                <div style={{ fontSize:12, color:"#8a9eaa", margin:"2px 0 10px" }}>Las que usaste en cada categoría. Las bajas no devuelven el lugar.</div>
+                <div style={{ display:"flex", flexWrap:"wrap", gap:6 }}>
+                  {incorporaciones.map(c => {
+                    const agotada = c.usadas >= c.max;
+                    return (
+                      <span key={c.id} style={{ background: agotada ? "#fdecea" : "#f5f0e8", color: agotada ? "#c0392b" : "#4a6070", borderRadius:8, padding:"5px 10px", fontSize:12 }}>
+                        <strong>{c.nombre}</strong> · {c.usadas} de {c.max}
+                      </span>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
             {puedeInscribir && (
               <button onClick={() => { setJugadorAReinscribir(null); setTab("inscripcion"); }} style={{ width:"100%", background:"#1e3a4a", color:"white", border:"none", borderRadius:14, padding:"16px", fontSize:16, fontWeight:600, cursor:"pointer", marginBottom:"1rem", display:"flex", alignItems:"center", justifyContent:"center", gap:8 }}>
                 <span style={{ fontSize:20 }}>+</span> Inscribir jugador
@@ -164,7 +191,7 @@ export default function ClubDashboard() {
             clubData={clubData}
             userData={userData}
             torneoActivo={torneoActivo}
-            onVolver={() => setTab("inicio")}
+            onVolver={() => { setTab("inicio"); cargarDatos(); }}
             onReinscribir={handleReinscribir}
           />
         )}

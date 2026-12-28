@@ -7,7 +7,7 @@ import ImageCropper from "../../components/ImageCropper";
 import MarcoFoto from "../../components/MarcoFoto";
 import CuadroError from "../../components/CuadroError";
 import { leerDatosDNI } from "../../utils/dni";
-import { verificarReglas, categoriasConCupoCompleto } from "../../utils/inscripcion";
+import { verificarReglas, categoriasConCupoCompleto, usoIncorporaciones, mitadDeAnioActiva, jugadoresDelClub } from "../../utils/inscripcion";
 import { ordenarCategorias, sugerirCategoria } from "../../utils/categorias";
 import Icono from "../../components/Icono";
 
@@ -29,6 +29,7 @@ export default function Inscripcion({ clubData, userData, torneoActivo, onVolver
   const [categorias, setCategorias] = useState([]);
   const [torneoConfig, setTorneoConfig] = useState(null);
   const [categoriasLlenas, setCategoriasLlenas] = useState([]);
+  const [incorporaciones, setIncorporaciones] = useState([]); // uso por categoría, a mitad de año
   const [loading, setLoading] = useState(false);
   const [progreso, setProgreso] = useState("");
   const [procesando, setProcesando] = useState(false);
@@ -81,6 +82,11 @@ export default function Inscripcion({ clubData, userData, torneoActivo, onVolver
         const delTorneo = ordenarCategorias(todas.filter(c => ids.includes(c.id)));
         setCategorias(delTorneo);
         setCategoriasLlenas(await categoriasConCupoCompleto({ torneo: torneoData, torneoId: clubData.torneoId, clubId: userData.clubId, categorias: delTorneo }).catch(() => []));
+        setIncorporaciones(mitadDeAnioActiva(torneoData)
+          ? await jugadoresDelClub(userData.clubId, clubData.torneoId)
+              .then(jugadores => usoIncorporaciones({ torneo: torneoData, categorias: delTorneo, clubId: userData.clubId, jugadores, excluirId: jugadorAReinscribir?.id }))
+              .catch(() => [])
+          : []);
       }
     }
   }
@@ -107,7 +113,7 @@ export default function Inscripcion({ clubData, userData, torneoActivo, onVolver
   // Revisa si el jugador se puede inscribir (otro club, pases, cupo y si ya está en este club).
   // Devuelve { error } o { snapExistente } para seguir.
   async function revisarJugador(dni) {
-    const errores = await verificarReglas({ dni, torneo: torneoConfig, torneoId: clubData.torneoId, clubId: userData.clubId, categorias, categoriaNombre: datos.categoria, fechaNacimiento: datos.fechaNacimiento, excluirId: reinscribiendo?.id });
+    const errores = await verificarReglas({ dni, torneo: torneoConfig, torneoId: clubData.torneoId, clubId: userData.clubId, categorias, categoriaNombre: datos.categoria, fechaNacimiento: datos.fechaNacimiento, excluirId: reinscribiendo?.id, paraElClub: true });
     if (errores.length > 0) return { error: errores.join("\n") };
 
     const snapExistente = await getDocs(query(
@@ -252,6 +258,7 @@ export default function Inscripcion({ clubData, userData, torneoActivo, onVolver
   }
 
   function resetear() {
+    cargarCategorias(); // se actualizan los cupos y las incorporaciones usadas
     setExito(false); setPaso(1); setReinscribiendo(null); setCategoriaAuto(false);
     setDatos({ apellido:"", nombre:"", dni:"", fechaNacimiento:"", categoria:"" });
     setFotoFrente(null); setFotoDorso(null); setFotoCarnet(null); setError("");
@@ -400,9 +407,15 @@ export default function Inscripcion({ clubData, userData, torneoActivo, onVolver
                   <option value="">— Seleccioná la categoría —</option>
                   {categorias.map(c => {
                     const llena = categoriasLlenas.includes(c.nombre);
-                    return <option key={c.id} value={c.nombre} disabled={llena}>{c.nombre}{llena ? " (cupo completo)" : ""}</option>;
+                    const agotada = incorporaciones.some(i => i.nombre === c.nombre && i.usadas >= i.max);
+                    return <option key={c.id} value={c.nombre} disabled={llena}>{c.nombre}{llena ? " (cupo completo)" : agotada ? " (sin incorporaciones)" : ""}</option>;
                   })}
                 </select>
+                {incorporaciones.filter(i => i.nombre === datos.categoria).map(i => (
+                  <div key={i.id} style={{ fontSize:12, color: i.usadas >= i.max ? "#c0392b" : "#4a6070", marginTop:4 }}>
+                    <Icono nombre="info" texto />{i.max === 0 ? "Esta categoría no permite incorporaciones a mitad de año." : `Incorporaciones de mitad de año: usaste ${i.usadas} de ${i.max}.`}
+                  </div>
+                ))}
                 {categoriaAuto && datos.categoria && (
                   <div style={{ fontSize:12, color:"#1a6e4a", marginTop:4 }}>✓ Sugerida por la fecha de nacimiento. Podés cambiarla.</div>
                 )}

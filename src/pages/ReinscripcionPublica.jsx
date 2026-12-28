@@ -32,6 +32,7 @@ export default function ReinscripcionPublica() {
   const permitirGaleria = torneoData?.permitirGaleria === true || clubData?.permitirGaleria === true;
   const [categorias, setCategorias] = useState([]);
   const [categoriasLlenas, setCategoriasLlenas] = useState([]);
+  const [sinIncorporaciones, setSinIncorporaciones] = useState([]);
   const [datos, setDatos] = useState({ apellido:"", nombre:"", dni:"", fechaNacimiento:"", categoria:"" });
   const [fotoFrente, setFotoFrente] = useState(null);
   const [fotoDorso, setFotoDorso] = useState(null);
@@ -79,6 +80,7 @@ export default function ReinscripcionPublica() {
       setTorneoData(data.torneo);
       setCategorias(ordenarCategorias(data.categorias || []));
       setCategoriasLlenas(data.categoriasLlenas || []);
+      setSinIncorporaciones(data.sinIncorporaciones || []);
     } catch(e) {
       setLinkInvalido("invalido");
     }
@@ -368,7 +370,8 @@ export default function ReinscripcionPublica() {
                     <option value="">— Seleccioná la categoría —</option>
                     {categorias.map(c => {
                       const llena = categoriasLlenas.includes(c.nombre);
-                      return <option key={c.id} value={c.nombre} disabled={llena}>{c.nombre}{llena ? " (cupo completo)" : ""}</option>;
+                      const agotada = sinIncorporaciones.includes(c.nombre);
+                      return <option key={c.id} value={c.nombre} disabled={llena}>{c.nombre}{llena ? " (cupo completo)" : agotada ? " (sin incorporaciones)" : ""}</option>;
                     })}
                   </select>
                 </div>

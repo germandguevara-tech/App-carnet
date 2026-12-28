@@ -115,8 +115,75 @@ export async function verificarCupo({ torneo, torneoId, clubId, categorias, cate
   return null;
 }
 
-// Corre todas las reglas (año de nacimiento, otro club / pases y cupo) y devuelve la lista de avisos.
-// Lista vacía = puede inscribirse.
+// ---------- Inscripción de mitad de año ----------
+// El torneo tiene la fecha desde la que cuentan (fechaIncorporaciones), cuántas puede hacer cada
+// club por categoría (maxIncorporaciones; una categoría puede tener el suyo) y los lugares extra
+// que da el admin (incorporacionesExtra[clubId][categoriaId]). Sin fecha, no se controla nada.
+
+// Momento desde el que cuentan (hora de Argentina), o null si el torneo no tiene fecha
+export function inicioIncorporaciones(torneo) {
+  const fecha = torneo?.fechaIncorporaciones;
+  return /^\d{4}-\d{2}-\d{2}$/.test(fecha || "") ? new Date(`${fecha}T00:00:00-03:00`) : null;
+}
+
+export function mitadDeAnioActiva(torneo) {
+  const inicio = inicioIncorporaciones(torneo);
+  return inicio !== null && Date.now() >= inicio.getTime();
+}
+
+const enMs = f => (f?.toDate ? f.toDate() : new Date(f || 0)).getTime();
+
+// ¿Esta ficha ocupa una incorporación? Los rechazados no; las bajas sí, porque no la devuelven.
+// El que vuelve la ocupa desde que pide la reactivación (al aprobarla se anota incorporadoEn).
+export function esIncorporacion(j, torneo) {
+  const inicio = inicioIncorporaciones(torneo);
+  if (!inicio || j.estado === "rechazado") return false;
+  if (j.estado === "reactivacion_solicitada" && mitadDeAnioActiva(torneo)) return true;
+  return Math.max(enMs(j.creadoEn), enMs(j.incorporadoEn)) >= inicio.getTime();
+}
+
+// Cuántas puede hacer el club en la categoría, o null si no tiene límite.
+// El número general vale solo para jugadores; técnicos y delegados, si se les pone uno propio.
+export function maxIncorporaciones(torneo, categoria, clubId) {
+  const item = (torneo?.categorias || []).find(c => typeof c === "object" && c.id === categoria?.id);
+  const propio = parseInt(item?.maxIncorporaciones);
+  const max = propio >= 0 ? propio : (categoria?.tipo || "jugador") === "jugador" ? parseInt(torneo?.maxIncorporaciones) : NaN;
+  if (!(max >= 0)) return null;
+  return max + (parseInt(torneo?.incorporacionesExtra?.[clubId]?.[categoria.id]) || 0);
+}
+
+// Uso por categoría: [{ id, nombre, max, usadas }], solo de las que tienen límite.
+// jugadores: fichas del club en el torneo. No cuenta la ficha excluirId ni las del mismo DNI
+// (si el jugador ya ocupaba un lugar, sigue siendo el mismo).
+export function usoIncorporaciones({ torneo, categorias, clubId, jugadores, excluirId, dni }) {
+  if (!mitadDeAnioActiva(torneo)) return [];
+  const cuentan = jugadores.filter(j => (!excluirId || j.id !== excluirId) && (!dni || j.dni !== dni) && esIncorporacion(j, torneo));
+  return categorias
+    .map(c => ({ id: c.id, nombre: c.nombre, max: maxIncorporaciones(torneo, c, clubId), usadas: cuentan.filter(j => j.categoria === c.nombre).length }))
+    .filter(c => c.max !== null);
+}
+
+// Revisa si al club le quedan incorporaciones en la categoría. Devuelve null o el mensaje de error.
+// - fichaActual: al corregir datos de una ficha que no es incorporación, no se controla.
+// - paraElClub: el mensaje le habla al club ("Ya usaste..."); si no, "El club ya usó...".
+export async function verificarIncorporaciones({ dni, torneo, torneoId, clubId, categorias, categoriaNombre, excluirId, fichaActual, paraElClub }) {
+  if (!mitadDeAnioActiva(torneo) || (fichaActual && !esIncorporacion(fichaActual, torneo))) return null;
+  const categoria = categorias.find(c => c.nombre === categoriaNombre);
+  if (!categoria || maxIncorporaciones(torneo, categoria, clubId) === null) return null;
+  const jugadores = await jugadoresDelClub(clubId, torneoId);
+  const [{ nombre, max, usadas }] = usoIncorporaciones({ torneo, categorias: [categoria], clubId, jugadores, excluirId, dni });
+  if (usadas < max) return null;
+  if (max === 0) return `La categoría ${nombre} no permite incorporaciones a mitad de año`;
+  return `${paraElClub ? "Ya usaste" : "El club ya usó"} ${max === 1 ? "la única incorporación" : `las ${max} incorporaciones`} de la categoría ${nombre}`;
+}
+
+export async function jugadoresDelClub(clubId, torneoId) {
+  const snap = await getDocs(query(collection(db, "jugadores_carnet"), where("clubId", "==", clubId), where("torneoId", "==", torneoId)));
+  return snap.docs.map(d => ({ id:d.id, ...d.data() }));
+}
+
+// Corre todas las reglas (año de nacimiento, otro club / pases, cupo e incorporaciones de mitad de año)
+// y devuelve la lista de avisos. Lista vacía = puede inscribirse.
 export async function verificarReglas(args) {
   const errores = [];
   const anio = verificarAnio(args);
@@ -125,6 +192,8 @@ export async function verificarReglas(args) {
   if (otroClub) errores.push(otroClub);
   const cupo = await verificarCupo(args);
   if (cupo) errores.push(cupo);
+  const incorporaciones = await verificarIncorporaciones(args);
+  if (incorporaciones) errores.push(incorporaciones);
   return errores;
 }
 
@@ -137,6 +206,6 @@ export async function verificarReactivacion(jugador) {
   const categorias = snapCats.docs.map(d => ({ id:d.id, ...d.data() }));
   return verificarReglas({
     dni: jugador.dni, torneo: torneoSnap.data(), torneoId: jugador.torneoId, clubId: jugador.clubId,
-    categorias, categoriaNombre: jugador.categoria, fechaNacimiento: jugador.fechaNacimiento, excluirId: jugador.id,
+    categorias, categoriaNombre: jugador.categoria, fechaNacimiento: jugador.fechaNacimiento, excluirId: jugador.id, paraElClub: true,
   });
 }

@@ -32,6 +32,7 @@ export default function InscripcionPublica() {
   const permitirGaleria = torneoData?.permitirGaleria === true || clubData?.permitirGaleria === true;
   const [categorias, setCategorias] = useState([]);
   const [categoriasLlenas, setCategoriasLlenas] = useState([]);
+  const [sinIncorporaciones, setSinIncorporaciones] = useState([]);
   const [datos, setDatos] = useState({ apellido:"", nombre:"", dni:"", fechaNacimiento:"", categoria:"" });
   const [fotoFrente, setFotoFrente] = useState(null);   // dataURL string
   const [fotoDorso, setFotoDorso] = useState(null);     // dataURL string
@@ -65,6 +66,7 @@ export default function InscripcionPublica() {
       setClubData(data.club);
       setCategorias(ordenarCategorias(data.categorias || []));
       setCategoriasLlenas(data.categoriasLlenas || []);
+      setSinIncorporaciones(data.sinIncorporaciones || []);
     } catch(e) { setInscripcionCerrada(true); }
     setCargando(false);
   }
@@ -326,7 +328,8 @@ export default function InscripcionPublica() {
                     <option value="">— Seleccioná la categoría —</option>
                     {categorias.map(c => {
                       const llena = categoriasLlenas.includes(c.nombre);
-                      return <option key={c.id} value={c.nombre} disabled={llena}>{c.nombre}{llena ? " (cupo completo)" : ""}</option>;
+                      const agotada = sinIncorporaciones.includes(c.nombre);
+                      return <option key={c.id} value={c.nombre} disabled={llena}>{c.nombre}{llena ? " (cupo completo)" : agotada ? " (sin incorporaciones)" : ""}</option>;
                     })}
                   </select>
                   {categoriaAuto && datos.categoria && (

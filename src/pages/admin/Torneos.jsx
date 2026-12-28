@@ -66,6 +66,7 @@ function FormTorneo({ valores, onChange, isMobile, categoriasDisponibles, onQuit
   const set = campo => e => onChange(prev => ({ ...prev, [campo]: e.target.value }));
   const setBool = campo => v => onChange(prev => ({ ...prev, [campo]: v }));
   const cats = valores.categorias || [];
+  const conIncorporaciones = !!valores.fechaIncorporaciones;
   const libres = categoriasDisponibles.filter(c => !cats.some(x => x.id === c.id));
   const getCat = id => categoriasDisponibles.find(c => c.id === id);
 
@@ -136,8 +137,25 @@ function FormTorneo({ valores, onChange, isMobile, categoriasDisponibles, onQuit
           detalle="Si no está tildado, ningún club ve sus carnets. Desde Clubes se puede bloquear a un club puntual." />
       </div>
 
+      <div style={{ border:"1.5px solid #ede5d5", borderRadius:8, padding:"12px 14px", marginBottom:16 }}>
+        <div style={{ fontSize:13, fontWeight:600, color:"#1e3a4a" }}>Inscripción de mitad de año</div>
+        <div style={{ fontSize:12, color:"#8a9eaa", margin:"2px 0 10px" }}>
+          Los que se fichen desde esa fecha son incorporaciones, y cada club puede hacer hasta ese número por categoría. Las bajas no devuelven el lugar y el jugador que vuelve ocupa uno. Sin fecha, no se controla.
+        </div>
+        <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:14, alignItems:"end" }}>
+          <div>
+            <label style={s.label}>Cuentan desde</label>
+            <input type="date" style={s.input} value={valores.fechaIncorporaciones||""} onChange={set("fechaIncorporaciones")} />
+          </div>
+          <div>
+            <label style={s.label}>Incorporaciones por categoría</label>
+            <input type="number" min="0" style={s.input} value={valores.maxIncorporaciones ?? ""} onChange={set("maxIncorporaciones")} placeholder="Ej: 3" />
+          </div>
+        </div>
+      </div>
+
       <label style={{ ...s.label, marginBottom:2 }}>Categorías del torneo</label>
-      <div style={{ fontSize:12, color:"#8a9eaa", marginBottom:8 }}>Desde y Hasta: años de nacimiento de cada categoría (vacío = no se controla). Máx.: cantidad máxima de jugadores por club en cada categoría (vacío = sin límite).</div>
+      <div style={{ fontSize:12, color:"#8a9eaa", marginBottom:8 }}>Desde y Hasta: años de nacimiento de cada categoría (vacío = no se controla). Máx.: cantidad máxima de jugadores por club en cada categoría (vacío = sin límite).{conIncorporaciones && " Incorp.: solo si esa categoría lleva un número distinto a mitad de año; en técnicos y delegados, vacío = sin límite."}</div>
       <div style={{ display:"flex", gap:8, marginBottom:10 }}>
         <select style={{ ...s.input, flex:1 }} value={catSelect} onChange={e => setCatSelect(e.target.value)}>
           <option value="">— Agregar categoría —</option>
@@ -149,7 +167,7 @@ function FormTorneo({ valores, onChange, isMobile, categoriasDisponibles, onQuit
       {cats.length === 0 ? (
         <div style={{ fontSize:12, color:"#8a9eaa", marginBottom:20 }}>Ninguna categoría agregada</div>
       ) : (
-        <div style={{ border:"1px solid #ede5d5", borderRadius:8, overflow:"hidden", marginBottom:20 }}>
+        <div style={{ border:"1px solid #ede5d5", borderRadius:8, overflowX:"auto", marginBottom:20 }}>
           <table style={{ width:"100%", borderCollapse:"collapse" }}>
             <thead style={{ background:"#f5f0e8" }}>
               <tr>
@@ -157,6 +175,7 @@ function FormTorneo({ valores, onChange, isMobile, categoriasDisponibles, onQuit
                 <th style={s.thCat}>Desde</th>
                 <th style={s.thCat}>Hasta</th>
                 <th style={s.thCat} title="Cantidad máxima de jugadores por club en esta categoría. Vacío = sin límite.">Máx.</th>
+                {conIncorporaciones && <th style={s.thCat} title="Incorporaciones de mitad de año en esta categoría. Vacío = el número general.">Incorp.</th>}
                 <th style={{ ...s.thCat, textAlign:"center" }}>Pases</th>
                 <th style={s.thCat}></th>
               </tr>
@@ -177,6 +196,12 @@ function FormTorneo({ valores, onChange, isMobile, categoriasDisponibles, onQuit
                     <td style={s.tdCat}>
                       <input type="number" min="1" style={{ ...s.inputSm, width: isMobile ? 50 : 64 }} value={cat.maxJugadores||""} onChange={e => cambiarCat(idx, "maxJugadores", e.target.value)} placeholder="∞" title="Vacío = sin límite" />
                     </td>
+                    {conIncorporaciones && (
+                      <td style={s.tdCat}>
+                        <input type="number" min="0" style={{ ...s.inputSm, width: isMobile ? 50 : 64 }} value={cat.maxIncorporaciones ?? ""} onChange={e => cambiarCat(idx, "maxIncorporaciones", e.target.value)}
+                          placeholder={esJugador && valores.maxIncorporaciones ? String(valores.maxIncorporaciones) : "∞"} title={esJugador ? "Vacío = el número general" : "Vacío = sin límite"} />
+                      </td>
+                    )}
                     <td style={{ ...s.tdCat, textAlign:"center" }}>
                       {esJugador ? (
                         <input type="checkbox" style={{ width:16, height:16, cursor: valores.noPermitirPases ? "pointer" : "not-allowed" }}
@@ -222,6 +247,8 @@ function ModalNuevaEdicion({ origen, categorias, torneos, isMobile, onClose, onC
     permitirVariosClubes: origen.permitirVariosClubes === true,
     noPermitirPases: origen.noPermitirPases === true,
     controlarAnios: origen.controlarAnios === true,
+    // La fecha de mitad de año se carga de nuevo en cada edición; las cantidades se copian
+    fechaIncorporaciones: "", maxIncorporaciones: origen.maxIncorporaciones ?? "",
     permitirGaleria: origen.permitirGaleria === true,
     carnetsActivos: origen.carnetsActivos !== false,
     categorias: (origen.categorias || []).map(c =>
@@ -377,7 +404,7 @@ function ModalNuevaEdicion({ origen, categorias, torneos, isMobile, onClose, onC
   );
 }
 
-const FORM_VACIO = { nombre:"", fechaInicioInscripcion:"", fechaCierreInscripcion:"", temporada:"", carnetVenceAnio:"", permitirVariosClubes:false, noPermitirPases:false, controlarAnios:false, permitirGaleria:false, carnetsActivos:true, categorias:[] };
+const FORM_VACIO = { nombre:"", fechaInicioInscripcion:"", fechaCierreInscripcion:"", temporada:"", carnetVenceAnio:"", permitirVariosClubes:false, noPermitirPases:false, controlarAnios:false, fechaIncorporaciones:"", maxIncorporaciones:"", permitirGaleria:false, carnetsActivos:true, categorias:[] };
 
 export default function Torneos() {
   const [torneos, setTorneos] = useState([]);
@@ -470,6 +497,7 @@ export default function Torneos() {
       nombre:t.nombre, temporada:t.temporada||"", carnetVenceAnio:t.carnetVenceAnio||"",
       fechaInicioInscripcion:t.fechaInicioInscripcion, fechaCierreInscripcion:t.fechaCierreInscripcion,
       permitirVariosClubes:t.permitirVariosClubes === true, noPermitirPases:t.noPermitirPases === true, controlarAnios:t.controlarAnios === true,
+      fechaIncorporaciones:t.fechaIncorporaciones||"", maxIncorporaciones:t.maxIncorporaciones ?? "",
       permitirGaleria:t.permitirGaleria === true, carnetsActivos:t.carnetsActivos !== false,
       categorias:cats,
     });
@@ -504,6 +532,8 @@ export default function Torneos() {
       permitirVariosClubes: formEdit.permitirVariosClubes === true,
       noPermitirPases: formEdit.noPermitirPases === true,
       controlarAnios: formEdit.controlarAnios === true,
+      fechaIncorporaciones: formEdit.fechaIncorporaciones || "",
+      maxIncorporaciones: formEdit.maxIncorporaciones ?? "",
       permitirGaleria: formEdit.permitirGaleria === true,
       carnetsActivos: formEdit.carnetsActivos !== false,
       categorias: formEdit.categorias || []
