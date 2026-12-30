@@ -196,7 +196,7 @@ function ModalEditar({ viz, torneos, isMobile, onClose }) {
   }
 
   return (
-    <Modal titulo={<><Icono nombre="lapiz" texto color="#a8842c" />Editar visualizador</>} onClose={onClose} bloqueado={loading} isMobile={isMobile}>
+    <Modal titulo={<><Icono nombre="lapiz" texto color="#a8842c" />Editar veedor</>} onClose={onClose} bloqueado={loading} isMobile={isMobile}>
       <div style={{ fontSize:13, color:"#4a6070", marginBottom:"1rem" }}>{viz.usuario || viz.email}</div>
       <CamposPermisos valores={valores} setValores={setValores} torneos={torneos} />
       {error && <div style={{ color:"#c0392b", fontSize:12, marginBottom:8 }}>{error}</div>}
@@ -242,7 +242,7 @@ function ModalNuevo({ torneos, isMobile, onClose, onCreado }) {
       onCreado();
     } catch(err) {
       const msg = err.code === "auth/email-already-in-use"
-        ? "Ese nombre de usuario ya se usó antes (de un visualizador eliminado). Elegí otro."
+        ? "Ese nombre de usuario ya se usó antes (de un veedor eliminado). Elegí otro."
         : err.message;
       setError("Error: " + msg);
       setLoading(false);
@@ -250,7 +250,7 @@ function ModalNuevo({ torneos, isMobile, onClose, onCreado }) {
   }
 
   return (
-    <Modal titulo={<><Icono nombre="ojo" texto color="#a8842c" />Nuevo visualizador</>} onClose={onClose} bloqueado={loading} isMobile={isMobile} maxWidth={520}>
+    <Modal titulo={<><Icono nombre="ojo" texto color="#a8842c" />Nuevo veedor</>} onClose={onClose} bloqueado={loading} isMobile={isMobile} maxWidth={520}>
       <div style={{ display:"grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap:12, marginBottom:"1rem" }}>
         <div>
           <label style={s.label}>Usuario</label>
@@ -264,7 +264,7 @@ function ModalNuevo({ torneos, isMobile, onClose, onCreado }) {
       <CamposPermisos valores={valores} setValores={setValores} torneos={torneos} />
       {error && <div style={{ color:"#c0392b", fontSize:12, marginBottom:8 }}>{error}</div>}
       <div style={{ display:"flex", gap:8 }}>
-        <button style={s.btn} onClick={crear} disabled={loading}>{loading ? "Creando..." : "Crear visualizador"}</button>
+        <button style={s.btn} onClick={crear} disabled={loading}>{loading ? "Creando..." : "Crear veedor"}</button>
         <button style={{ ...s.btn, background:"#8a9eaa" }} onClick={onClose} disabled={loading}>Cancelar</button>
       </div>
     </Modal>
@@ -296,7 +296,7 @@ export default function Visualizadores() {
   }
 
   async function eliminar(v) {
-    if (!confirm(`¿Eliminar al visualizador "${v.usuario || v.email}"?\n\nNo va a poder entrar más y su nombre de usuario no se va a poder volver a usar. Si solo querés suspenderlo, usá el interruptor "Activo".`)) return;
+    if (!confirm(`¿Eliminar al veedor "${v.usuario || v.email}"?\n\nNo va a poder entrar más y su nombre de usuario no se va a poder volver a usar. Si solo querés suspenderlo, usá el interruptor "Activo".`)) return;
     await deleteDoc(doc(db, "Usuarios", v.docId));
     await cargarDatos();
   }
@@ -339,14 +339,14 @@ export default function Visualizadores() {
   return (
     <div>
       <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:"1.5rem", gap:8, flexWrap:"wrap" }}>
-        <div style={s.titulo}><Icono nombre="ojo" tam={25} style={{ verticalAlign:"-4px", marginRight:8 }} />Visualizadores</div>
-        <button style={s.btn} onClick={() => setMostrarNuevo(true)}>+ Nuevo visualizador</button>
+        <div style={s.titulo}><Icono nombre="ojo" tam={25} style={{ verticalAlign:"-4px", marginRight:8 }} />Veedores</div>
+        <button style={s.btn} onClick={() => setMostrarNuevo(true)}>+ Nuevo veedor</button>
       </div>
 
       {isMobile ? (
         <div style={{ display:"flex", flexDirection:"column", gap:8 }}>
           {visualizadores.length === 0 && (
-            <div style={{ textAlign:"center", color:"#8a9eaa", padding:"2rem", background:"white", borderRadius:12, border:"1px solid #ede5d5" }}>No hay visualizadores todavía.</div>
+            <div style={{ textAlign:"center", color:"#8a9eaa", padding:"2rem", background:"white", borderRadius:12, border:"1px solid #ede5d5" }}>No hay veedores todavía.</div>
           )}
           {visualizadores.map(v => (
             <div key={v.docId} style={{ background:"white", borderRadius:12, border:"1px solid #ede5d5", padding:"12px 14px", opacity: v.activo === false ? 0.6 : 1 }}>
@@ -376,7 +376,7 @@ export default function Visualizadores() {
             </thead>
             <tbody>
               {visualizadores.length === 0 && (
-                <tr><td colSpan={5} style={{ ...s.td, textAlign:"center", color:"#8a9eaa", padding:"2rem" }}>No hay visualizadores todavía.</td></tr>
+                <tr><td colSpan={5} style={{ ...s.td, textAlign:"center", color:"#8a9eaa", padding:"2rem" }}>No hay veedores todavía.</td></tr>
               )}
               {visualizadores.map(v => (
                 <tr key={v.docId} style={{ opacity: v.activo === false ? 0.6 : 1 }}>

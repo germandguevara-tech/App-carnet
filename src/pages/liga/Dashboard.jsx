@@ -4,13 +4,11 @@ import { signOut } from "firebase/auth";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { collection, getDocs, query, where, doc, getDoc } from "firebase/firestore";
-import { urlVisualizacion } from "../../utils/drive";
-import { ordenarPorNombre } from "../../utils/texto";
+import { coincide, ordenarPorNombre } from "../../utils/texto";
 import { PERMISOS_LIGA } from "../../utils/permisosLiga";
+import ListaClubes, { Buscador } from "../../components/ListaClubes";
 import ClubDashboard from "../club/Dashboard";
 import Icono from "../../components/Icono";
-
-const simple = t => (t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 
 // Usuario Liga: elige el equipo y entra a la pantalla de ese club, con lo que tiene permitido.
 export default function LigaDashboard() {
@@ -47,7 +45,7 @@ export default function LigaDashboard() {
 
   const torneo = torneos?.find(t => t.id === torneoId);
   const cerrado = torneo && torneo.estado !== "activo";
-  const visibles = clubes.filter(c => c.torneoId === torneoId && simple(c.nombre).includes(simple(busqueda.trim())));
+  const visibles = clubes.filter(c => c.torneoId === torneoId && coincide(c.nombre, busqueda));
   const acciones = PERMISOS_LIGA.filter(p => puede(p.id)).map(p => p.corto).join(" · ");
 
   return (
@@ -88,23 +86,11 @@ export default function LigaDashboard() {
                 <Icono nombre="candado" texto />{puede("cerrada") ? "La inscripción está cerrada para los clubes, pero vos podés seguir trabajando." : "La inscripción está cerrada: solo vas a ver los jugadores habilitados."}
               </div>
             )}
-            <input value={busqueda} onChange={e => setBusqueda(e.target.value)} placeholder="Buscar equipo..."
-              style={{ width:"100%", padding:"12px 14px", border:"1.5px solid #ede5d5", borderRadius:10, fontSize:16, outline:"none", boxSizing:"border-box", marginBottom:12 }} />
+            <div style={{ marginBottom:12 }}><Buscador value={busqueda} onChange={setBusqueda} placeholder="Buscar equipo..." /></div>
             {visibles.length === 0 && (
               <div style={{ textAlign:"center", color:"#8a9eaa", padding:"2rem", background:"white", borderRadius:12, border:"1px solid #ede5d5" }}>{busqueda.trim() ? "No hay equipos con ese nombre." : "Este torneo todavía no tiene equipos."}</div>
             )}
-            <div style={{ display:"flex", flexDirection:"column", gap:8 }}>
-              {visibles.map(c => (
-                <button key={c.id} onClick={() => { setClub(c); window.scrollTo(0, 0); }}
-                  style={{ display:"flex", alignItems:"center", gap:12, width:"100%", background:"white", border:"1px solid #ede5d5", borderRadius:12, padding:"10px 14px", cursor:"pointer", textAlign:"left" }}>
-                  {c.logoUrl
-                    ? <img src={urlVisualizacion(c.logoUrl, 200)} alt="" loading="lazy" style={{ width:40, height:40, borderRadius:"50%", objectFit:"cover", flexShrink:0 }} />
-                    : <span style={{ width:40, height:40, borderRadius:"50%", background:"#f5f0e8", display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0 }}><Icono nombre="escudo" /></span>}
-                  <span style={{ flex:1, minWidth:0, fontSize:15, fontWeight:600, color:"#1e3a4a", overflowWrap:"anywhere" }}>{c.nombre}</span>
-                  <span style={{ color:"#c9a84c", fontSize:20 }}>›</span>
-                </button>
-              ))}
-            </div>
+            <ListaClubes clubes={visibles} onElegir={setClub} />
           </>
         )}
       </div>

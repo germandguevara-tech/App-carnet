@@ -16,7 +16,7 @@ const MENU = [
   { id: "clubes", label: "Clubes", icon: "escudo" },
   { id: "categorias", label: "Categorías", icon: "lista" },
   { id: "inscriptos", label: "Inscriptos", icon: "personas" },
-  { id: "visualizadores", label: "Visualizadores", icon: "ojo" },
+  { id: "visualizadores", label: "Veedores", icon: "ojo" },
   { id: "liga", label: "Usuarios Liga", icon: "persona" },
   { id: "configuracion", label: "Configuración", icon: "engranaje" },
 ];

@@ -304,7 +304,7 @@ function ModalNuevaEdicion({ origen, categorias, torneos, isMobile, onClose, onC
     const resumen = [
       `Se va a crear "${form.nombre.trim()}".`,
       `Se pasan ${datos.clubes.length} club${datos.clubes.length === 1 ? "" : "es"} a la nueva edición.`,
-      viz.length ? `Se pasan ${viz.length} visualizador${viz.length === 1 ? "" : "es"}.` : null,
+      viz.length ? `Se pasan ${viz.length} veedor${viz.length === 1 ? "" : "es"}.` : null,
       deLiga.length ? `Se pasan ${deLiga.length} usuario${deLiga.length === 1 ? "" : "s"} Liga.` : null,
       aTransferir.length ? `Se transfieren ${aTransferir.length} jugador${aTransferir.length === 1 ? "" : "es"} habilitado${aTransferir.length === 1 ? "" : "s"} de ${transferir.length} categoría${transferir.length === 1 ? "" : "s"}.` : "No se transfieren jugadores.",
       `"${origen.nombre}" queda archivado.`,
@@ -394,7 +394,7 @@ function ModalNuevaEdicion({ origen, categorias, torneos, isMobile, onClose, onC
           </div>
           {datos.visualizadores.length > 0 && (
             <Opcion checked={pasarViz} onChange={setPasarViz}
-              titulo={`Pasar también los visualizadores (${datos.visualizadores.length})`}
+              titulo={`Pasar también los veedores (${datos.visualizadores.length})`}
               detalle="Si no se tilda, siguen viendo la edición anterior." />
           )}
           {datos.usuariosLiga.length > 0 && (
