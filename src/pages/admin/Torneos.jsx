@@ -400,7 +400,7 @@ function ModalNuevaEdicion({ origen, categorias, torneos, isMobile, onClose, onC
           {datos.usuariosLiga.length > 0 && (
             <Opcion checked={pasarLiga} onChange={setPasarLiga}
               titulo={`Pasar también los usuarios Liga (${datos.usuariosLiga.length})`}
-              detalle="Si no se tilda, tenés que elegirles el torneo nuevo desde Usuarios Liga." />
+              detalle="Si no se tilda, tenés que elegirles el torneo nuevo desde Usuarios, en Liga." />
           )}
         </div>
       )}

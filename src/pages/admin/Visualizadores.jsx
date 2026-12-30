@@ -271,7 +271,8 @@ function ModalNuevo({ torneos, isMobile, onClose, onCreado }) {
   );
 }
 
-export default function Visualizadores() {
+// Lista de veedores (dentro de Usuarios.jsx). El rol interno es "visualizador".
+export default function Visualizadores({ onCantidad }) {
   const isMobile = useIsMobile();
   const [visualizadores, setVisualizadores] = useState([]);
   const [torneos, setTorneos] = useState([]);
@@ -287,6 +288,7 @@ export default function Visualizadores() {
       getDocs(query(collection(db, "Usuarios"), where("rol", "==", "visualizador"))),
     ]);
     setTorneos(snapT.docs.map(d => ({ id:d.id, ...d.data() })));
+    onCantidad?.(snapV.size);
     setVisualizadores(snapV.docs.map(d => ({ docId:d.id, ...d.data() })).sort((a, b) => (a.usuario || "").localeCompare(b.usuario || "")));
   }
 
@@ -338,8 +340,8 @@ export default function Visualizadores() {
 
   return (
     <div>
-      <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:"1.5rem", gap:8, flexWrap:"wrap" }}>
-        <div style={s.titulo}><Icono nombre="ojo" tam={25} style={{ verticalAlign:"-4px", marginRight:8 }} />Veedores</div>
+      <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:"1rem", gap:8, flexWrap:"wrap" }}>
+        <div style={{ fontSize:13, color:"#8a9eaa", flex:"1 1 220px" }}>Solo miran: eligen un equipo y ven sus jugadores, sin cambiar nada.</div>
         <button style={s.btn} onClick={() => setMostrarNuevo(true)}>+ Nuevo veedor</button>
       </div>
 

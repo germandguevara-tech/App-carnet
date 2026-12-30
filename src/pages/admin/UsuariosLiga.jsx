@@ -96,7 +96,8 @@ function ModalUsuario({ usuario, torneos, isMobile, onClose, onGuardado }) {
   );
 }
 
-export default function UsuariosLiga() {
+// Lista de usuarios Liga (dentro de Usuarios.jsx)
+export default function UsuariosLiga({ onCantidad }) {
   const isMobile = useIsMobile();
   const [usuarios, setUsuarios] = useState(null);
   const [torneos, setTorneos] = useState([]);
@@ -111,6 +112,7 @@ export default function UsuariosLiga() {
       getDocs(query(collection(db, "Usuarios"), where("rol", "==", "liga"))),
     ]);
     setTorneos(snapT.docs.map(d => ({ id:d.id, ...d.data() })));
+    onCantidad?.(snapU.size);
     setUsuarios(snapU.docs.map(d => ({ docId:d.id, ...d.data() })).sort((a, b) => (a.usuario || "").localeCompare(b.usuario || "")));
   }
 
@@ -132,11 +134,10 @@ export default function UsuariosLiga() {
 
   return (
     <div>
-      <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:6, gap:8, flexWrap:"wrap" }}>
-        <div style={s.titulo}><Icono nombre="persona" tam={25} style={{ verticalAlign:"-4px", marginRight:8 }} />Usuarios Liga</div>
+      <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:"1rem", gap:8, flexWrap:"wrap" }}>
+        <div style={{ fontSize:13, color:"#8a9eaa", flex:"1 1 220px" }}>Fichan en nombre de los clubes: eligen el equipo y hacen solo lo que les tildes.</div>
         <button style={s.btn} onClick={() => setModal("nuevo")}>+ Nuevo usuario Liga</button>
       </div>
-      <div style={{ fontSize:13, color:"#8a9eaa", marginBottom:"1.25rem" }}>Fichan en nombre de los clubes: eligen el equipo y hacen solo lo que les tildes.</div>
 
       {usuarios?.length === 0 && (
         <div style={{ textAlign:"center", color:"#8a9eaa", padding:"2rem", background:"white", borderRadius:12, border:"1px solid #ede5d5" }}>No hay usuarios Liga todavía.</div>
