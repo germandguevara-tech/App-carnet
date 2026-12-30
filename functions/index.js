@@ -382,6 +382,8 @@ exports.enviarInscripcionPublica = onCall(async (request) => {
       ...(tipo === "reinscripcion" && mitadDeAnioActiva(ctx.torneo) ? { incorporadoEn: new Date() } : {}),
       // Las fotos nuevas quedan en la carpeta del torneo actual
       carpetaDrive: FieldValue.delete(),
+      // Lo presentó el club con su link: deja de figurar como fichado por la liga
+      fichadoPorLiga: FieldValue.delete(),
     });
     return {
       ok: true,

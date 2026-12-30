@@ -19,6 +19,22 @@ const ESTADO_INFO = {
 const btnBorde = (color) => ({ background:"none", border:`1px solid ${color}`, color, borderRadius:8, padding:"6px 12px", fontSize:11, fontWeight:600, cursor:"pointer", whiteSpace:"nowrap" });
 const btnLleno = (bg) => ({ background:bg, color:"white", border:"none", borderRadius:8, padding:"6px 12px", fontSize:11, fontWeight:600, cursor:"pointer", whiteSpace:"nowrap" });
 
+// Tilde dorado: a este jugador lo fichó la liga, no el club
+function TildeLiga() {
+  return (
+    <span role="img" aria-label="Fichado por la Liga" title="Fichado por la Liga"
+      style={{ display:"inline-flex", alignItems:"center", justifyContent:"center", width:16, height:16, borderRadius:"50%", background:"#c9a84c", verticalAlign:"-3px", margin:"0 2px" }}>
+      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12l5 5l9 -10" /></svg>
+    </span>
+  );
+}
+
+// El tilde va pegado a la última palabra, para que no quede solo en otro renglón
+function NombreConTilde({ texto }) {
+  const corte = texto.trim().lastIndexOf(" ") + 1;
+  return <>{texto.slice(0, corte)}<span style={{ whiteSpace:"nowrap" }}>{texto.slice(corte)} <TildeLiga /></span></>;
+}
+
 export default function MisJugadores({ userData, clubData, liga = null, onVolver, onReinscribir }) {
   const [jugadores, setJugadores] = useState([]);
   const [categoriasTodas, setCategoriasTodas] = useState([]);
@@ -187,6 +203,10 @@ export default function MisJugadores({ userData, clubData, liga = null, onVolver
         </div>
       )}
 
+      {!loading && jugadoresFiltrados.some(j => j.fichadoPorLiga) && (
+        <div style={{ fontSize:12, color:"#8a9eaa", marginBottom:10 }}><TildeLiga /> Fichado por la Liga</div>
+      )}
+
       {!loading && jugadoresFiltrados.map(j => {
         const estado = ESTADO_INFO[j.estado] || ESTADO_INFO.pendiente;
         const ocupado = ocupadoId === j.id;
@@ -197,7 +217,7 @@ export default function MisJugadores({ userData, clubData, liga = null, onVolver
                 {j.fotoCarnetUrl ? <img src={urlVisualizacion(j.fotoCarnetUrl)} alt="carnet" style={{ width:"100%", height:"100%", objectFit:"cover" }} /> : <span style={{ fontSize:20 }}><Icono nombre="persona" tam="1em" color="#8a9eaa" /></span>}
               </div>
               <div style={{ flex:1, minWidth:0 }}>
-                <div style={{ fontSize:15, fontWeight:600, color:"#1e3a4a", textTransform:"uppercase" }}>{j.apellido}, {j.nombre}</div>
+                <div style={{ fontSize:15, fontWeight:600, color:"#1e3a4a", textTransform:"uppercase" }}>{j.fichadoPorLiga ? <NombreConTilde texto={`${j.apellido}, ${j.nombre}`} /> : `${j.apellido}, ${j.nombre}`}</div>
                 <div style={{ fontSize:12, color:"#8a9eaa", marginTop:2 }}>DNI: {j.dni} · Nac: {j.fechaNacimiento ? j.fechaNacimiento.split("-").reverse().join("/") : "—"}</div>
                 <div style={{ fontSize:12, color:"#4a6070", marginTop:2 }}>Categoría: {j.categoria || "—"}</div>
                 {j.estado === "rechazado" && j.motivoRechazo && (

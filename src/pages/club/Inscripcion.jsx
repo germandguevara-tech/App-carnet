@@ -203,7 +203,8 @@ export default function Inscripcion({ clubData, userData, liga = null, abierta, 
         fotoDniDorso: urls.dniDorso,
         nombresArchivos,
         creadoEn: new Date(),
-        ...(liga ? firmaLiga(userData.uid) : {}),
+        // fichadoPorLiga: el club lo ve con un tilde en su lista de jugadores
+        ...(liga ? { ...firmaLiga(userData.uid), fichadoPorLiga: true } : {}),
       };
 
       // Reinscripción: se actualiza el registro existente en lugar de crear otro.
@@ -222,7 +223,10 @@ export default function Inscripcion({ clubData, userData, liga = null, abierta, 
 
       if (viejo) {
         // Las fotos nuevas quedan en la carpeta del torneo actual
-        await updateDoc(doc(db, "jugadores_carnet", viejo.id), { ...datosJugador, carpetaDrive: deleteField() });
+        await updateDoc(doc(db, "jugadores_carnet", viejo.id), {
+          ...datosJugador, carpetaDrive: deleteField(),
+          ...(liga ? {} : { fichadoPorLiga: deleteField() }), // ahora lo presentó el club
+        });
         guardado = true;
         await limpiarFotosViejas(viejo, [urls.carnet, urls.dniFrente, urls.dniDorso]);
       } else {
