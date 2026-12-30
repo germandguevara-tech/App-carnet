@@ -80,6 +80,16 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Observaciones internas de las sanciones (y el DNI del directivo): no van dentro de
+    // "ligas" porque eso se lee sin sesión. Las ve y las carga quien maneja las sanciones.
+    match /ligas_notas/{id} {
+      allow read, delete: if puedeEn(resource.data.ligaId, resource.data.competenciaId, "tarjetas");
+      allow create: if puedeEn(request.resource.data.ligaId, request.resource.data.competenciaId, "tarjetas");
+      allow update: if puedeEn(resource.data.ligaId, resource.data.competenciaId, "tarjetas")
+        && request.resource.data.ligaId == resource.data.ligaId
+        && request.resource.data.competenciaId == resource.data.competenciaId;
+    }
+
     function rutaUsuarioLigas() {
       return /databases/$(database)/documents/ligas_usuarios/$(request.auth.uid);
     }
