@@ -267,6 +267,7 @@ const borrarLigas = onCall({ timeoutSeconds: 540, memory: "512MiB" }, async (req
     }
   }
 
+  await borrarPrivado(db, d, r);
   await db.recursiveDelete(db.doc(r.ruta));
 
   const s = r.ruta.split("/");
@@ -292,6 +293,34 @@ const borrarLigas = onCall({ timeoutSeconds: 540, memory: "512MiB" }, async (req
 
   return { borrado: true, cuenta: r.cuenta };
 });
+
+// Lo que se guarda fuera de "ligas" porque tiene DNI: los directivos y las observaciones
+// internas de las sanciones (cada una lleva el mismo id que su sanción).
+async function borrarPrivado(db, d, r) {
+  const refs = [];
+  const sumar = async consulta => refs.push(...(await consulta.get()).docs.map(x => x.ref));
+  const deLiga = col => db.collection(col).where("ligaId", "==", d.ligaId);
+  if (d.tipo === "liga") {
+    await sumar(deLiga("ligas_directivos"));
+    await sumar(deLiga("ligas_notas"));
+  } else if (d.tipo === "competencia" || d.tipo === "temporada") {
+    const comps = d.tipo === "competencia"
+      ? [d.competenciaId]
+      : (await db.doc(r.ruta).collection("competencias").listDocuments()).map(c => c.id);
+    for (const c of comps) {
+      await sumar(deLiga("ligas_directivos").where("competenciaId", "==", c));
+      await sumar(deLiga("ligas_notas").where("competenciaId", "==", c));
+    }
+  } else if (d.tipo === "club") {
+    await sumar(deLiga("ligas_directivos").where("competenciaId", "==", d.competenciaId).where("clubId", "==", d.id));
+  } else if (d.tipo === "zona") {
+    const sus = await db.doc(r.ruta).collection("suspensiones").listDocuments();
+    refs.push(...sus.map(s => db.doc(`ligas_notas/${s.id}`)));
+  }
+  const bw = db.bulkWriter();
+  refs.forEach(x => bw.delete(x));
+  await bw.close();
+}
 
 // Borra los partidos de la zona (todas las carpetas de categorías, tengan o no documento)
 // y su resumen, y deja la zona sin publicar. La marca va por carpeta de categoría: así el

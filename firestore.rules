@@ -90,6 +90,18 @@ service cloud.firestore {
         && request.resource.data.competenciaId == resource.data.competenciaId;
     }
 
+    // Lista de directivos de un torneo (técnicos, delegados), con DNI. La cambia quien carga
+    // jugadores; la lee también quien carga sanciones, para elegir al sancionado.
+    match /ligas_directivos/{id} {
+      allow read: if puedeEn(resource.data.ligaId, resource.data.competenciaId, "jugadores")
+        || puedeEn(resource.data.ligaId, resource.data.competenciaId, "tarjetas");
+      allow delete: if puedeEn(resource.data.ligaId, resource.data.competenciaId, "jugadores");
+      allow create: if puedeEn(request.resource.data.ligaId, request.resource.data.competenciaId, "jugadores");
+      allow update: if puedeEn(resource.data.ligaId, resource.data.competenciaId, "jugadores")
+        && request.resource.data.ligaId == resource.data.ligaId
+        && request.resource.data.competenciaId == resource.data.competenciaId;
+    }
+
     function rutaUsuarioLigas() {
       return /databases/$(database)/documents/ligas_usuarios/$(request.auth.uid);
     }
