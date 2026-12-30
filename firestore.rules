@@ -48,6 +48,24 @@ service cloud.firestore {
       return usuarioActivo() && tieneRol("club") && datosUsuario().get("clubId", "") == clubId;
     }
 
+    // Usuario "Liga": ficha en nombre de cualquier club de sus torneos (torneoIds), y solo lo
+    // que tiene tildado en permisos: inscribir · whatsapp · bajas · reactivar · cerrada.
+    // Con el torneo cerrado necesita además "cerrada", y en uno archivado no toca nada.
+    // whatsapp solo muestra u oculta el botón: el link es público.
+    function esLiga(torneoId, permiso) {
+      return usuarioActivo() && tieneRol("liga")
+        && torneoId in datosUsuario().get("torneoIds", [])
+        && permiso in datosUsuario().get("permisos", [])
+        && get(/databases/$(database)/documents/torneos_carnet/$(torneoId)).data.get("estado", "")
+          in ("cerrada" in datosUsuario().get("permisos", []) ? ["activo", "cerrado"] : ["activo"]);
+    }
+
+    // Lo que escribe la liga queda firmado (lo usa el historial para saber quién fue)
+    function firmaLiga() {
+      return request.resource.data.ligaMarca.uid == request.auth.uid
+        && request.resource.data.ligaMarca.en == request.time;
+    }
+
     // ---------- App de ligas ----------
 
     // El público ve tablas, resultados y fixtures sin sesión (todo lo de "ligas" se lee libre).
@@ -306,7 +324,7 @@ service cloud.firestore {
     }
 
     // Torneos, clubes, categorías y configuración: los leen todos los usuarios activos
-    // (club, visualizador, árbitro); solo el admin los modifica.
+    // (club, visualizador, árbitro, liga); solo el admin los modifica.
     match /torneos_carnet/{id}    { allow read: if usuarioActivo(); allow write: if esAdmin(); }
     match /clubes_carnet/{id}     { allow read: if usuarioActivo(); allow write: if esAdmin(); }
     match /categorias_carnet/{id} { allow read: if usuarioActivo(); allow write: if esAdmin(); }
@@ -341,7 +359,31 @@ service cloud.firestore {
           ))
         );
 
-      // El club puede borrar una inscripción suya que todavía está pendiente.
+      // La liga inscribe para los clubes de sus torneos, siempre como pendientes.
+      allow create: if request.resource.data.estado == "pendiente"
+        && esLiga(request.resource.data.torneoId, "inscribir")
+        && firmaLiga();
+
+      // Y hace los mismos cambios que un club, cada uno con su permiso.
+      allow update: if firmaLiga()
+        && request.resource.data.clubId == resource.data.clubId
+        && request.resource.data.torneoId == resource.data.torneoId
+        && (
+          (resource.data.estado in ["rechazado", "inactivo"] && request.resource.data.estado == "pendiente"
+            && esLiga(resource.data.torneoId, "inscribir"))
+          ||
+          (request.resource.data.diff(resource.data).affectedKeys().hasOnly(["estado", "ligaMarca"]) && (
+            (((resource.data.estado == "habilitado"      && request.resource.data.estado == "baja_solicitada") ||
+              (resource.data.estado == "baja_solicitada" && request.resource.data.estado == "habilitado"))
+              && esLiga(resource.data.torneoId, "bajas"))
+            ||
+            (((resource.data.estado == "inactivo"                && request.resource.data.estado == "reactivacion_solicitada") ||
+              (resource.data.estado == "reactivacion_solicitada" && request.resource.data.estado == "inactivo"))
+              && esLiga(resource.data.torneoId, "reactivar"))
+          ))
+        );
+
+      // El club puede borrar una inscripción suya que todavía está pendiente (la liga, no).
       allow delete: if esDelClub(resource.data.clubId) && resource.data.estado == "pendiente";
     }
 

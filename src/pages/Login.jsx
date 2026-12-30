@@ -52,6 +52,7 @@ export default function Login() {
         if (volverA) { sessionStorage.removeItem("volverA"); navigate(volverA); }
         else if (rol === "admin") navigate("/admin");
         else if (rol === "club") navigate("/club");
+        else if (rol === "liga") navigate("/liga");
         else if (rol === "arbitro") navigate("/arbitro");
         else if (rol === "visualizador") navigate("/visualizador");
       } else {

@@ -4,6 +4,7 @@ import { collection, getDocs, query, where, doc, getDoc, updateDoc, deleteDoc, l
 import { urlVisualizacion, eliminarArchivosDeDrive } from "../../utils/drive";
 import { verificarReactivacion } from "../../utils/inscripcion";
 import { ordenarNombresCategorias } from "../../utils/categorias";
+import { firmaLiga } from "../../utils/permisosLiga";
 import Icono from "../../components/Icono";
 
 const ESTADO_INFO = {
@@ -18,7 +19,7 @@ const ESTADO_INFO = {
 const btnBorde = (color) => ({ background:"none", border:`1px solid ${color}`, color, borderRadius:8, padding:"6px 12px", fontSize:11, fontWeight:600, cursor:"pointer", whiteSpace:"nowrap" });
 const btnLleno = (bg) => ({ background:bg, color:"white", border:"none", borderRadius:8, padding:"6px 12px", fontSize:11, fontWeight:600, cursor:"pointer", whiteSpace:"nowrap" });
 
-export default function MisJugadores({ userData, clubData, onVolver, onReinscribir }) {
+export default function MisJugadores({ userData, clubData, liga = null, onVolver, onReinscribir }) {
   const [jugadores, setJugadores] = useState([]);
   const [categoriasTodas, setCategoriasTodas] = useState([]);
   const [inscripcionActiva, setInscripcionActiva] = useState(false);
@@ -27,7 +28,11 @@ export default function MisJugadores({ userData, clubData, onVolver, onReinscrib
   const [busqueda, setBusqueda] = useState("");
   const [loading, setLoading] = useState(true);
   const [ocupadoId, setOcupadoId] = useState(null);
+  const [linkSirve, setLinkSirve] = useState(false); // el formulario público está abierto para este club
   const inscripcionVerificada = useRef(false);
+  // El club puede todo; la liga, solo lo que tiene permitido
+  const puede = permiso => !liga || liga.puede(permiso);
+  const firma = liga ? firmaLiga(userData.uid) : {};
 
   useEffect(() => {
     if (!userData?.clubId) return;
@@ -44,7 +49,10 @@ export default function MisJugadores({ userData, clubData, onVolver, onReinscrib
   async function verificarTorneoYCargar(clubSnapshot) {
     try {
       const torneoSnap = await getDoc(doc(db, "torneos_carnet", clubSnapshot.torneoId));
-      const activa = (torneoSnap.exists() && torneoSnap.data().estado === "activo") || clubSnapshot.inscripcionEspecial === true;
+      const torneoAbierto = torneoSnap.exists() && torneoSnap.data().estado === "activo";
+      const paraElClub = torneoAbierto || clubSnapshot.inscripcionEspecial === true;
+      setLinkSirve(paraElClub);
+      const activa = liga ? torneoAbierto || liga.puede("cerrada") : paraElClub;
       cargarJugadores(activa);
     } catch {
       cargarJugadores(false);
@@ -78,7 +86,7 @@ export default function MisJugadores({ userData, clubData, onVolver, onReinscrib
     if (pregunta && !confirm(pregunta)) return;
     setOcupadoId(j.id);
     try {
-      await updateDoc(doc(db, "jugadores_carnet", j.id), { estado });
+      await updateDoc(doc(db, "jugadores_carnet", j.id), { estado, ...firma });
       await cargarJugadores(inscripcionActiva);
     } catch (err) {
       alert("No se pudo hacer el cambio: " + err.message);
@@ -89,12 +97,12 @@ export default function MisJugadores({ userData, clubData, onVolver, onReinscrib
   async function solicitarReactivacion(j) {
     setOcupadoId(j.id);
     try {
-      const errores = await verificarReactivacion(j);
+      const errores = await verificarReactivacion(j, !liga);
       if (errores.length > 0) {
         alert(`No se puede solicitar la reactivación:\n\n• ${errores.join("\n• ")}`);
         return;
       }
-      await updateDoc(doc(db, "jugadores_carnet", j.id), { estado:"reactivacion_solicitada" });
+      await updateDoc(doc(db, "jugadores_carnet", j.id), { estado:"reactivacion_solicitada", ...firma });
       await cargarJugadores(inscripcionActiva);
     } catch (err) {
       alert("Error al solicitar la reactivación: " + err.message);
@@ -142,7 +150,7 @@ export default function MisJugadores({ userData, clubData, onVolver, onReinscrib
     <div>
       <div style={{ display:"flex", alignItems:"center", gap:10, marginBottom:"1.25rem" }}>
         <button onClick={onVolver} style={{ background:"none", border:"none", fontSize:20, cursor:"pointer", color:"#1e3a4a" }}>←</button>
-        <div style={{ fontSize:18, fontWeight:600, color:"#1e3a4a" }}>Mis jugadores</div>
+        <div style={{ fontSize:18, fontWeight:600, color:"#1e3a4a" }}>{liga ? "Jugadores del club" : "Mis jugadores"}</div>
       </div>
 
       <div style={{ display:"flex", flexDirection:"column", gap:8, marginBottom:"1rem" }}>
@@ -174,7 +182,7 @@ export default function MisJugadores({ userData, clubData, onVolver, onReinscrib
       {!loading && jugadoresFiltrados.length === 0 && (
         <div style={{ textAlign:"center", color:"#8a9eaa", padding:"2rem", background:"white", borderRadius:12, border:"1px solid #ede5d5" }}>
           {jugadoresVisibles.length === 0
-            ? (inscripcionActiva ? "Todavía no inscribiste jugadores." : "No hay jugadores habilitados.")
+            ? (inscripcionActiva ? (liga ? "El club todavía no tiene jugadores inscriptos." : "Todavía no inscribiste jugadores.") : "No hay jugadores habilitados.")
             : "No hay jugadores con ese filtro."}
         </div>
       )}
@@ -202,15 +210,15 @@ export default function MisJugadores({ userData, clubData, onVolver, onReinscrib
                 <span style={{ background:estado.bg, color:estado.color, borderRadius:8, padding:"4px 10px", fontSize:11, fontWeight:600, whiteSpace:"nowrap" }}>
                   {estado.icono && <Icono nombre={estado.icono} texto />}{estado.texto}
                 </span>
-                {inscripcionActiva && j.estado === "pendiente" && (
+                {!liga && inscripcionActiva && j.estado === "pendiente" && (
                   <button onClick={() => eliminarPendiente(j)} disabled={ocupado} style={btnBorde("#c0392b")}>
                     {ocupado ? "Eliminando..." : <><Icono nombre="basura" texto />Eliminar</>}
                   </button>
                 )}
                 {inscripcionActiva && j.estado === "rechazado" && (
                   <>
-                    <button onClick={() => onReinscribir(j)} style={btnLleno("#1e3a4a")}><Icono nombre="actualizar" texto />Reinscribir</button>
-                    <button
+                    {puede("inscribir") && <button onClick={() => onReinscribir(j)} style={btnLleno("#1e3a4a")}><Icono nombre="actualizar" texto />Reinscribir</button>}
+                    {puede("whatsapp") && linkSirve && <button
                       onClick={() => {
                         const link = `${window.location.origin}/reinscribir/${j.id}`;
                         const msg = encodeURIComponent(`Hola ${j.nombre}, tu inscripción fue rechazada. Por favor completá el formulario para reinscribirte: ${link}`);
@@ -219,25 +227,25 @@ export default function MisJugadores({ userData, clubData, onVolver, onReinscrib
                       style={btnLleno("#25D366")}
                     >
                       <Icono nombre="enviar" texto />Enviar link
-                    </button>
+                    </button>}
                   </>
                 )}
-                {inscripcionActiva && j.estado === "habilitado" && (
+                {puede("bajas") && inscripcionActiva && j.estado === "habilitado" && (
                   <button onClick={() => cambiarEstado(j, "baja_solicitada", "¿Querés solicitar la baja de este jugador?")} disabled={ocupado} style={btnBorde("#c0392b")}>
                     Solicitar baja
                   </button>
                 )}
-                {inscripcionActiva && j.estado === "baja_solicitada" && (
+                {puede("bajas") && inscripcionActiva && j.estado === "baja_solicitada" && (
                   <button onClick={() => cambiarEstado(j, "habilitado", "¿Cancelar el pedido de baja? El jugador sigue habilitado.")} disabled={ocupado} style={btnBorde("#4a6070")}>
                     Cancelar pedido
                   </button>
                 )}
-                {inscripcionActiva && j.estado === "inactivo" && (
+                {puede("reactivar") && inscripcionActiva && j.estado === "inactivo" && (
                   <button onClick={() => solicitarReactivacion(j)} disabled={ocupado} style={btnLleno("#1e3a4a")}>
                     {ocupado ? "Revisando..." : <><Icono nombre="actualizar" texto />Solicitar reactivación</>}
                   </button>
                 )}
-                {inscripcionActiva && j.estado === "reactivacion_solicitada" && (
+                {puede("reactivar") && inscripcionActiva && j.estado === "reactivacion_solicitada" && (
                   <button onClick={() => cambiarEstado(j, "inactivo", "¿Cancelar el pedido de reactivación? El jugador sigue inactivo.")} disabled={ocupado} style={btnBorde("#4a6070")}>
                     Cancelar pedido
                   </button>

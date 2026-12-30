@@ -3,6 +3,7 @@ import { AuthProvider, useAuth } from "./context/AuthContext";
 import Login from "./pages/Login";
 import AdminDashboard from "./pages/admin/Dashboard";
 import ClubDashboard from "./pages/club/Dashboard";
+import LigaDashboard from "./pages/liga/Dashboard";
 import ArbitroDashboard from "./pages/arbitro/Dashboard";
 import Verificar from "./pages/Verificar";
 import InscripcionPublica from "./pages/InscripcionPublica";
@@ -39,6 +40,7 @@ function RutaLogin() {
     if (volverA) { sessionStorage.removeItem("volverA"); return <Navigate to={volverA} />; }
     if (userData.rol === "admin") return <Navigate to="/admin" />;
     if (userData.rol === "club") return <Navigate to="/club" />;
+    if (userData.rol === "liga") return <Navigate to="/liga" />;
     if (userData.rol === "arbitro") return <Navigate to="/arbitro" />;
     if (userData.rol === "visualizador") return <Navigate to="/visualizador" />;
   }
@@ -60,6 +62,11 @@ export default function App() {
           <Route path="/club/*" element={
             <RutaProtegida rol="club">
               <ClubDashboard />
+            </RutaProtegida>
+          } />
+          <Route path="/liga/*" element={
+            <RutaProtegida rol="liga">
+              <LigaDashboard />
             </RutaProtegida>
           } />
           <Route path="/arbitro/*" element={

@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { auth, db } from "../../firebase";
 import { signOut } from "firebase/auth";
 import { useNavigate } from "react-router-dom";
@@ -13,10 +13,14 @@ import Carnets from "./Carnets";
 import Verificador from "./Verificador";
 import Icono from "../../components/Icono";
 
-export default function ClubDashboard() {
+// Pantalla de un club. La usa también la liga (pages/liga/Dashboard) para fichar en su nombre:
+// en ese caso llega "liga" = { clubId, puede(permiso), onCambiar } y se muestra solo lo permitido.
+export default function ClubDashboard({ liga = null }) {
   const [tab, setTab] = useState("inicio");
   const [jugadorAReinscribir, setJugadorAReinscribir] = useState(null);
-  const { userData } = useAuth();
+  const { userData: sesion } = useAuth();
+  const clubId = liga ? liga.clubId : sesion?.clubId;
+  const userData = useMemo(() => ({ ...sesion, clubId }), [sesion, clubId]);
   const navigate = useNavigate();
   const [stats, setStats] = useState({ total:0, pendientes:0, habilitados:0, rechazados:0, bajas:0 });
   const [torneoNombre, setTorneoNombre] = useState("");
@@ -26,7 +30,13 @@ export default function ClubDashboard() {
   const [toast, setToast] = useState("");
   const [incorporaciones, setIncorporaciones] = useState([]); // uso por categoría, a mitad de año
   // Carnets: tienen que estar prendidos en el torneo y en el club
-  const verCarnets = carnetsTorneo && clubData?.carnetsActivos !== false;
+  const verCarnets = !liga && carnetsTorneo && clubData?.carnetsActivos !== false;
+
+  // Inscripción: el club, con el torneo abierto o su permiso especial; la liga, según sus permisos
+  const abiertaParaClub = torneoActivo === true || clubData?.inscripcionEspecial === true; // también vale para el link público
+  const abierta = liga ? torneoActivo === true || liga.puede("cerrada") : abiertaParaClub;
+  const puedeInscribir = abierta && (!liga || liga.puede("inscribir"));
+  const puedeEnviarLink = !liga || liga.puede("whatsapp");
 
   useEffect(() => { cargarDatos(); }, [userData]);
 
@@ -72,6 +82,11 @@ export default function ClubDashboard() {
     setTimeout(() => setToast(""), 3500);
   }
 
+  function cambiarEquipo() {
+    if (tab === "inscripcion" && !confirm("¿Cambiar de equipo?\n\nSi estabas cargando un jugador, se pierde lo que no confirmaste.")) return;
+    liga.onCambiar();
+  }
+
   async function handleLogout() {
     await signOut(auth);
     navigate("/login");
@@ -86,26 +101,33 @@ export default function ClubDashboard() {
     <div style={{ minHeight:"100vh", background:"#f5f0e8", fontFamily:"sans-serif", paddingBottom:80 }}>
 
       {tab !== "carnets" && (
-        <div style={{ background:"#1e3a4a", padding:"1rem 1.25rem", display:"flex", alignItems:"center", justifyContent:"space-between" }}>
-          <div style={{ display:"flex", alignItems:"center", gap:10 }}>
+        <div style={{ background:"#1e3a4a", padding:"1rem 1.25rem", display:"flex", alignItems:"center", justifyContent:"space-between", gap:10, ...(liga ? { position:"sticky", top:0, zIndex:900 } : {}) }}>
+          <div style={{ display:"flex", alignItems:"center", gap:10, minWidth:0 }}>
             {clubData?.logoUrl ? (
               <img src={urlVisualizacion(clubData.logoUrl, 200)} style={{ width:36, height:36, borderRadius:"50%", objectFit:"cover", flexShrink:0 }} />
             ) : (
               <div style={{ width:36, height:36, background:"#e8d5a0", borderRadius:9, display:"flex", alignItems:"center", justifyContent:"center", fontSize:18 }}>⚽</div>
             )}
-            <div>
-              <div style={{ color:"white", fontWeight:600, fontSize:15 }}>{clubData?.nombre || "Mi Club"}</div>
-              <div style={{ color:"#e8d5a0", fontSize:11 }}>App-Carnet</div>
-            </div>
+            {liga ? (
+              <div style={{ minWidth:0 }}>
+                <div style={{ color:"#e8d5a0", fontSize:11 }}>Fichando para</div>
+                <div style={{ color:"white", fontWeight:600, fontSize:15, overflowWrap:"anywhere" }}>{clubData?.nombre || "..."}</div>
+              </div>
+            ) : (
+              <div>
+                <div style={{ color:"white", fontWeight:600, fontSize:15 }}>{clubData?.nombre || "Mi Club"}</div>
+                <div style={{ color:"#e8d5a0", fontSize:11 }}>App-Carnet</div>
+              </div>
+            )}
           </div>
-          <button onClick={handleLogout} style={{ background:"none", border:"none", color:"rgba(255,255,255,0.6)", cursor:"pointer", fontSize:13 }}>Salir</button>
+          {liga ? (
+            <button onClick={cambiarEquipo} style={{ background:"#c9a84c", color:"#1e3a4a", border:"none", borderRadius:9, padding:"9px 12px", cursor:"pointer", fontSize:13, fontWeight:700, whiteSpace:"nowrap", flexShrink:0 }}><Icono nombre="escudo" texto />Cambiar equipo</button>
+          ) : <button onClick={handleLogout} style={{ background:"none", border:"none", color:"rgba(255,255,255,0.6)", cursor:"pointer", fontSize:13 }}>Salir</button>}
         </div>
       )}
 
       <div style={{ padding: tab === "carnets" ? 0 : "1.25rem" }}>
-        {tab === "inicio" && (() => {
-          const puedeInscribir = torneoActivo === true || clubData?.inscripcionEspecial === true;
-          return (
+        {tab === "inicio" && (
           <div>
             {clubData && torneoActivo !== null && (
               <div style={{ background:"white", borderRadius:12, padding:"12px 14px", border:"1px solid #ede5d5", marginBottom:10, display:"flex", justifyContent:"space-between", alignItems:"center", gap:10 }}>
@@ -113,8 +135,8 @@ export default function ClubDashboard() {
                   <div style={{ fontSize:11, color:"#8a9eaa", textTransform:"uppercase", letterSpacing:"0.6px" }}>Torneo</div>
                   <div style={{ fontSize:15, fontWeight:600, color:"#1e3a4a" }}>{torneoNombre || "—"}</div>
                 </div>
-                <span style={{ background: puedeInscribir ? "#e8f5ee" : "#fdecea", color: puedeInscribir ? "#1a6e4a" : "#c0392b", borderRadius:8, padding:"5px 10px", fontSize:12, fontWeight:600, whiteSpace:"nowrap" }}>
-                  {puedeInscribir ? (torneoActivo ? <><Icono nombre="ok" texto />Inscripción abierta</> : <><Icono nombre="ok" texto />Inscripción especial</>) : <><Icono nombre="candado" texto />Inscripción cerrada</>}
+                <span style={{ background: abierta ? "#e8f5ee" : "#fdecea", color: abierta ? "#1a6e4a" : "#c0392b", borderRadius:8, padding:"5px 10px", fontSize:12, fontWeight:600, whiteSpace:"nowrap" }}>
+                  {abierta ? (torneoActivo ? <><Icono nombre="ok" texto />Inscripción abierta</> : <><Icono nombre="ok" texto />Inscripción especial</>) : <><Icono nombre="candado" texto />Inscripción cerrada</>}
                 </span>
               </div>
             )}
@@ -132,10 +154,10 @@ export default function ClubDashboard() {
                 </div>
               ))}
             </div>
-            {puedeInscribir && incorporaciones.length > 0 && (
+            {abierta && incorporaciones.length > 0 && (
               <div style={{ background:"white", borderRadius:12, padding:"12px 14px", border:"1px solid #ede5d5", marginBottom:"1.25rem" }}>
                 <div style={{ fontSize:13, fontWeight:600, color:"#1e3a4a" }}><Icono nombre="personaMas" texto color="#a8842c" />Incorporaciones de mitad de año</div>
-                <div style={{ fontSize:12, color:"#8a9eaa", margin:"2px 0 10px" }}>Las que usaste en cada categoría. Las bajas no devuelven el lugar.</div>
+                <div style={{ fontSize:12, color:"#8a9eaa", margin:"2px 0 10px" }}>{liga ? "Las que usó el club" : "Las que usaste"} en cada categoría. Las bajas no devuelven el lugar.</div>
                 <div style={{ display:"flex", flexWrap:"wrap", gap:6 }}>
                   {incorporaciones.map(c => {
                     const agotada = c.usadas >= c.max;
@@ -154,32 +176,32 @@ export default function ClubDashboard() {
               </button>
             )}
             <button onClick={() => setTab("jugadores")} style={{ width:"100%", background:"white", color:"#1e3a4a", border:"1.5px solid #1e3a4a", borderRadius:14, padding:"14px", fontSize:15, fontWeight:600, cursor:"pointer", marginBottom:"1rem", display:"flex", alignItems:"center", justifyContent:"center", gap:8 }}>
-              <Icono nombre="personas" texto color="#a8842c" />Ver mis jugadores
+              <Icono nombre="personas" texto color="#a8842c" />{liga ? "Ver los jugadores" : "Ver mis jugadores"}
             </button>
-            <button
+            {puedeEnviarLink && <button
               onClick={() => {
-                if (!puedeInscribir) { mostrarToast("La inscripción está cerrada. No se pueden enviar links."); return; }
+                if (!abiertaParaClub) { mostrarToast("La inscripción está cerrada. No se pueden enviar links."); return; }
                 const link = `${window.location.origin}/inscribir/${clubData?.uid}/${clubData?.torneoId}`;
                 const msg = encodeURIComponent(`Hola! Para inscribirte en *${clubData?.nombre}* usá este link:\n\n${link}`);
                 window.open(`https://wa.me/?text=${msg}`, "_blank");
               }}
-              style={{ width:"100%", background: puedeInscribir ? "#25D366" : "#8a9eaa", color:"white", border:"none", borderRadius:14, padding:"14px", fontSize:15, fontWeight:600, cursor:"pointer", marginBottom:"1rem", display:"flex", alignItems:"center", justifyContent:"center", gap:8 }}>
+              style={{ width:"100%", background: abiertaParaClub ? "#25D366" : "#8a9eaa", color:"white", border:"none", borderRadius:14, padding:"14px", fontSize:15, fontWeight:600, cursor:"pointer", marginBottom:"1rem", display:"flex", alignItems:"center", justifyContent:"center", gap:8 }}>
               <Icono nombre="whatsapp" texto />Compartir link de inscripción
-            </button>
+            </button>}
             {verCarnets && (
               <button onClick={() => setTab("carnets")} style={{ width:"100%", background:"#c9a84c", color:"white", border:"none", borderRadius:14, padding:"14px", fontSize:15, fontWeight:600, cursor:"pointer", display:"flex", alignItems:"center", justifyContent:"center", gap:8 }}>
                 <Icono nombre="carnet" texto />Carnets digitales
               </button>
             )}
           </div>
-          );
-        })()}
+        )}
 
         {tab === "inscripcion" && (
           <Inscripcion
             clubData={clubData}
             userData={userData}
-            torneoActivo={torneoActivo}
+            liga={liga}
+            abierta={puedeInscribir}
             jugadorAReinscribir={jugadorAReinscribir}
             onVolver={() => { setTab("inicio"); setJugadorAReinscribir(null); cargarDatos(); }}
           />
@@ -190,7 +212,7 @@ export default function ClubDashboard() {
             key={tab}
             clubData={clubData}
             userData={userData}
-            torneoActivo={torneoActivo}
+            liga={liga}
             onVolver={() => { setTab("inicio"); cargarDatos(); }}
             onReinscribir={handleReinscribir}
           />
@@ -215,10 +237,10 @@ export default function ClubDashboard() {
         <div style={{ position:"fixed", bottom:0, left:0, right:0, background:"white", borderTop:"1px solid #ede5d5", display:"flex", padding:"8px 0 12px" }}>
           {[
             { id:"inicio", icon:"casa", label:"Inicio" },
-            ...((torneoActivo === true || clubData?.inscripcionEspecial === true) ? [{ id:"inscripcion", icon:"personaMas", label:"Inscribir" }] : []),
+            ...(puedeInscribir ? [{ id:"inscripcion", icon:"personaMas", label:"Inscribir" }] : []),
             { id:"jugadores", icon:"personas", label:"Jugadores" },
             ...(verCarnets ? [{ id:"carnets", icon:"carnet", label:"Carnets" }] : []),
-            { id:"verificar", icon:"qr", label:"Verificar" },
+            ...(liga ? [] : [{ id:"verificar", icon:"qr", label:"Verificar" }]),
           ].map(item => (
             <button key={item.id} onClick={() => { if(item.id === "inscripcion") setJugadorAReinscribir(null); setTab(item.id); }} style={{ flex:1, display:"flex", flexDirection:"column", alignItems:"center", gap:3, background:"none", border:"none", cursor:"pointer", padding:4 }}>
               <Icono nombre={item.icon} tam={23} style={{ opacity: tab === item.id ? 1 : 0.5 }} />

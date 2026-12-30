@@ -516,8 +516,31 @@ exports.operacionDrive = onCall({ secrets: [CLAVE_DRIVE] }, async (request) => {
 
 const { describirCambio } = require("./historial");
 
+async function nombreDelClub(db, clubId) {
+  if (!clubId) return "";
+  const c = await db.collection("clubes_carnet").where("uid", "==", clubId).limit(1).get();
+  return c.empty ? "" : c.docs[0].data().nombre;
+}
+
+// Usuario Liga que hizo este cambio, o null. Lo que escribe la liga lleva una firma con la hora
+// (ligaMarca, controlada por firestore.rules): vale solo si la puso este mismo cambio.
+function firmaDeLiga(a, b, horaEvento) {
+  const m = b?.ligaMarca;
+  const ms = f => f?.toMillis?.() || 0;
+  if (!m?.uid || ms(m.en) === ms(a?.ligaMarca?.en)) return null;
+  return Math.abs(new Date(horaEvento).getTime() - ms(m.en)) < 5 * 60 * 1000 ? m.uid : null;
+}
+
 // Quién hizo el cambio, según lo que informa Firebase
 async function quienHizoElCambio(db, event) {
+  const antes = event.data?.before?.exists ? event.data.before.data() : null;
+  const despues = event.data?.after?.exists ? event.data.after.data() : null;
+  const uidLiga = firmaDeLiga(antes, despues, event.time);
+  if (uidLiga) {
+    const [snap, club] = await Promise.all([db.collection("Usuarios").doc(uidLiga).get(), nombreDelClub(db, despues.clubId)]);
+    const usuario = snap.data()?.usuario;
+    return { tipo: "liga", texto: `Liga${usuario ? ` (${usuario})` : ""}${club ? ` para ${club}` : ""}`, uid: uidLiga };
+  }
   const authId = event.authId || "";
   if (authId && !authId.includes("@")) {
     const snap = await db.collection("Usuarios").doc(authId).get();

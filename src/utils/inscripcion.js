@@ -199,13 +199,13 @@ export async function verificarReglas(args) {
 
 // Igual que verificarReglas, pero carga el torneo y las categorías a partir del jugador.
 // Se usa al pedir una reactivación desde la app del club.
-export async function verificarReactivacion(jugador) {
+export async function verificarReactivacion(jugador, paraElClub = true) {
   const torneoSnap = await getDoc(doc(db, "torneos_carnet", jugador.torneoId));
   if (!torneoSnap.exists()) return [];
   const snapCats = await getDocs(collection(db, "categorias_carnet"));
   const categorias = snapCats.docs.map(d => ({ id:d.id, ...d.data() }));
   return verificarReglas({
     dni: jugador.dni, torneo: torneoSnap.data(), torneoId: jugador.torneoId, clubId: jugador.clubId,
-    categorias, categoriaNombre: jugador.categoria, fechaNacimiento: jugador.fechaNacimiento, excluirId: jugador.id, paraElClub: true,
+    categorias, categoriaNombre: jugador.categoria, fechaNacimiento: jugador.fechaNacimiento, excluirId: jugador.id, paraElClub,
   });
 }

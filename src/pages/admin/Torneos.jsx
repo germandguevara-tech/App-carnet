@@ -236,7 +236,7 @@ function sugerirSiguiente(origen) {
 }
 
 // Ventana "Nueva edición": crea el torneo del año siguiente copiando la configuración,
-// pasa los clubes (y visualizadores), transfiere jugadores de las categorías elegidas
+// pasa los clubes (y visualizadores y usuarios Liga), transfiere jugadores de las categorías elegidas
 // y archiva la edición anterior.
 function ModalNuevaEdicion({ origen, categorias, torneos, isMobile, onClose, onCreado }) {
   const [form, setForm] = useState(() => ({
@@ -258,20 +258,23 @@ function ModalNuevaEdicion({ origen, categorias, torneos, isMobile, onClose, onC
   const [datos, setDatos] = useState(null); // { clubes, jugadores, visualizadores }
   const [transferir, setTransferir] = useState([]); // ids de categorías a transferir
   const [pasarViz, setPasarViz] = useState(true);
+  const [pasarLiga, setPasarLiga] = useState(true);
   const [error, setError] = useState("");
   const [guardando, setGuardando] = useState(false);
 
   useEffect(() => {
     (async () => {
-      const [snapC, snapJ, snapV] = await Promise.all([
+      const [snapC, snapJ, snapV, snapL] = await Promise.all([
         getDocs(query(collection(db, "clubes_carnet"), where("torneoId", "==", origen.id))),
         getDocs(query(collection(db, "jugadores_carnet"), where("torneoId", "==", origen.id))),
         getDocs(query(collection(db, "Usuarios"), where("rol", "==", "visualizador"), where("torneoId", "==", origen.id))),
+        getDocs(query(collection(db, "Usuarios"), where("rol", "==", "liga"), where("torneoIds", "array-contains", origen.id))),
       ]);
       setDatos({
         clubes: snapC.docs.map(d => ({ id:d.id, ...d.data() })),
         jugadores: snapJ.docs.map(d => ({ id:d.id, ...d.data() })),
         visualizadores: snapV.docs.map(d => ({ id:d.id, ...d.data() })),
+        usuariosLiga: snapL.docs.map(d => ({ id:d.id, ...d.data() })),
       });
     })().catch(e => setError("No se pudieron cargar los datos: " + e.message));
   }, [origen.id]);
@@ -297,10 +300,12 @@ function ModalNuevaEdicion({ origen, categorias, torneos, isMobile, onClose, onC
       setError("Ya existe un torneo con ese nombre. Usá otro (por ejemplo con el año) para que las fotos no se mezclen en Drive."); return;
     }
     const viz = pasarViz ? datos.visualizadores : [];
+    const deLiga = pasarLiga ? datos.usuariosLiga : [];
     const resumen = [
       `Se va a crear "${form.nombre.trim()}".`,
       `Se pasan ${datos.clubes.length} club${datos.clubes.length === 1 ? "" : "es"} a la nueva edición.`,
       viz.length ? `Se pasan ${viz.length} visualizador${viz.length === 1 ? "" : "es"}.` : null,
+      deLiga.length ? `Se pasan ${deLiga.length} usuario${deLiga.length === 1 ? "" : "s"} Liga.` : null,
       aTransferir.length ? `Se transfieren ${aTransferir.length} jugador${aTransferir.length === 1 ? "" : "es"} habilitado${aTransferir.length === 1 ? "" : "s"} de ${transferir.length} categoría${transferir.length === 1 ? "" : "s"}.` : "No se transfieren jugadores.",
       `"${origen.nombre}" queda archivado.`,
     ].filter(Boolean).join("\n");
@@ -314,6 +319,7 @@ function ModalNuevaEdicion({ origen, categorias, torneos, isMobile, onClose, onC
       const ops = [];
       datos.clubes.forEach(c => ops.push(b => b.update(doc(db, "clubes_carnet", c.id), { torneoId: nuevoRef.id })));
       viz.forEach(v => ops.push(b => b.update(doc(db, "Usuarios", v.id), { torneoId: nuevoRef.id })));
+      deLiga.forEach(u => ops.push(b => b.update(doc(db, "Usuarios", u.id), { torneoIds: u.torneoIds.map(t => t === origen.id ? nuevoRef.id : t) })));
       aTransferir.forEach(j => {
         const { id, ...data } = j;
         ops.push(b => b.set(doc(collection(db, "jugadores_carnet")), {
@@ -390,6 +396,11 @@ function ModalNuevaEdicion({ origen, categorias, torneos, isMobile, onClose, onC
             <Opcion checked={pasarViz} onChange={setPasarViz}
               titulo={`Pasar también los visualizadores (${datos.visualizadores.length})`}
               detalle="Si no se tilda, siguen viendo la edición anterior." />
+          )}
+          {datos.usuariosLiga.length > 0 && (
+            <Opcion checked={pasarLiga} onChange={setPasarLiga}
+              titulo={`Pasar también los usuarios Liga (${datos.usuariosLiga.length})`}
+              detalle="Si no se tilda, tenés que elegirles el torneo nuevo desde Usuarios Liga." />
           )}
         </div>
       )}

@@ -5,7 +5,8 @@ import { createUserWithEmailAndPassword, signOut } from "firebase/auth";
 import { httpsCallable } from "firebase/functions";
 import Icono from "../../components/Icono";
 
-function generarEmail(usuario) {
+// Lo que está exportado lo usa también UsuariosLiga.jsx
+export function generarEmail(usuario) {
   return usuario.trim().toLowerCase()
     .replace(/\s+/g, "")
     .normalize("NFD").replace(/[̀-ͯ]/g, "")
@@ -22,7 +23,7 @@ const ESTADOS_OPCIONES = [
 ];
 const etiquetaEstado = id => ESTADOS_OPCIONES.find(e => e.id === id)?.label || id;
 
-const s = {
+export const s = {
   titulo: { fontSize:22, fontWeight:600, color:"#1e3a4a", margin:0 },
   btn: { background:"#1e3a4a", color:"white", border:"none", borderRadius:8, padding:"9px 18px", fontSize:13, fontWeight:600, cursor:"pointer" },
   btnSm: (color) => ({ background:color, color:"white", border:"none", borderRadius:6, padding:"4px 10px", fontSize:11, fontWeight:600, cursor:"pointer", whiteSpace:"nowrap" }),
@@ -32,7 +33,7 @@ const s = {
   td: { padding:"12px 14px", fontSize:13, color:"#1e3a4a", borderBottom:"1px solid #f5f0e8", verticalAlign:"middle" },
 };
 
-function useIsMobile() {
+export function useIsMobile() {
   const [isMobile, setIsMobile] = useState(() => window.innerWidth <= 768);
   useEffect(() => {
     const handler = () => setIsMobile(window.innerWidth <= 768);
@@ -43,7 +44,7 @@ function useIsMobile() {
 }
 
 // Ventana emergente: se cierra con Escape, con la ✕ o tocando afuera
-function Modal({ titulo, onClose, bloqueado, isMobile, maxWidth = 460, zIndex = 1000, children }) {
+export function Modal({ titulo, onClose, bloqueado, isMobile, maxWidth = 460, zIndex = 1000, children }) {
   useEffect(() => {
     const handler = e => { if (e.key === "Escape" && !bloqueado) onClose(); };
     window.addEventListener("keydown", handler);
@@ -63,7 +64,7 @@ function Modal({ titulo, onClose, bloqueado, isMobile, maxWidth = 460, zIndex = 
   );
 }
 
-function Switch({ value, onChange }) {
+export function Switch({ value, onChange }) {
   return (
     <div onClick={onChange} style={{ width:44, height:24, borderRadius:12, background: value ? "#1a6e4a" : "#ced4da", cursor:"pointer", position:"relative", transition:"background 0.2s", flexShrink:0 }}>
       <div style={{ position:"absolute", top:3, left: value ? 23 : 3, width:18, height:18, borderRadius:"50%", background:"white", transition:"left 0.2s", boxShadow:"0 1px 3px rgba(0,0,0,0.2)" }} />
@@ -129,7 +130,7 @@ function validarPermisos(v) {
   return "";
 }
 
-function ModalCambiarPassword({ usuario, isMobile, onClose }) {
+export function ModalCambiarPassword({ usuario, isMobile, onClose }) {
   const [pass1, setPass1] = useState("");
   const [pass2, setPass2] = useState("");
   const [loading, setLoading] = useState(false);

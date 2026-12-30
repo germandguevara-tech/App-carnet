@@ -8,6 +8,7 @@ import MarcoFoto from "../../components/MarcoFoto";
 import CuadroError from "../../components/CuadroError";
 import { leerDatosDNI } from "../../utils/dni";
 import { verificarReglas, categoriasConCupoCompleto, usoIncorporaciones, mitadDeAnioActiva, jugadoresDelClub } from "../../utils/inscripcion";
+import { firmaLiga } from "../../utils/permisosLiga";
 import { ordenarCategorias, sugerirCategoria } from "../../utils/categorias";
 import Icono from "../../components/Icono";
 
@@ -20,7 +21,7 @@ const estilos = {
   stepLine: (done) => ({ flex:1, height:2, background: done ? "#c9a84c" : "#ede5d5" }),
 };
 
-export default function Inscripcion({ clubData, userData, torneoActivo, onVolver, jugadorAReinscribir }) {
+export default function Inscripcion({ clubData, userData, liga = null, abierta, onVolver, jugadorAReinscribir }) {
   const [paso, setPaso] = useState(1);
   const [datos, setDatos] = useState({ apellido:"", nombre:"", dni:"", fechaNacimiento:"", categoria:"" });
   const [fotoFrente, setFotoFrente] = useState(null);   // dataURL string
@@ -113,7 +114,7 @@ export default function Inscripcion({ clubData, userData, torneoActivo, onVolver
   // Revisa si el jugador se puede inscribir (otro club, pases, cupo y si ya está en este club).
   // Devuelve { error } o { snapExistente } para seguir.
   async function revisarJugador(dni) {
-    const errores = await verificarReglas({ dni, torneo: torneoConfig, torneoId: clubData.torneoId, clubId: userData.clubId, categorias, categoriaNombre: datos.categoria, fechaNacimiento: datos.fechaNacimiento, excluirId: reinscribiendo?.id, paraElClub: true });
+    const errores = await verificarReglas({ dni, torneo: torneoConfig, torneoId: clubData.torneoId, clubId: userData.clubId, categorias, categoriaNombre: datos.categoria, fechaNacimiento: datos.fechaNacimiento, excluirId: reinscribiendo?.id, paraElClub: !liga });
     if (errores.length > 0) return { error: errores.join("\n") };
 
     const snapExistente = await getDocs(query(
@@ -202,6 +203,7 @@ export default function Inscripcion({ clubData, userData, torneoActivo, onVolver
         fotoDniDorso: urls.dniDorso,
         nombresArchivos,
         creadoEn: new Date(),
+        ...(liga ? firmaLiga(userData.uid) : {}),
       };
 
       // Reinscripción: se actualiza el registro existente en lugar de crear otro.
@@ -267,16 +269,14 @@ export default function Inscripcion({ clubData, userData, torneoActivo, onVolver
   if (exito) return (
     <div style={{ display:"flex", flexDirection:"column", alignItems:"center", gap:"1rem", padding:"2rem", textAlign:"center" }}>
       <div style={{ width:72, height:72, background:"#e8d5a0", borderRadius:"50%", display:"flex", alignItems:"center", justifyContent:"center", fontSize:36 }}>✓</div>
-      <div style={{ fontSize:20, fontWeight:600, color:"#1e3a4a" }}>¡Jugador inscripto!</div>
+      <div style={{ fontSize:20, fontWeight:600, color:"#1e3a4a" }}>¡Jugador inscripto{liga ? ` en ${clubData?.nombre}` : ""}!</div>
       <div style={{ fontSize:14, color:"#4a6070" }}>La inscripción fue enviada y está pendiente de revisión.</div>
       <button style={estilos.btn} onClick={resetear}>Inscribir otro</button>
       <button style={estilos.btnGris} onClick={onVolver}>Volver al inicio</button>
     </div>
   );
 
-  const puedeInscribir = torneoActivo === true || clubData?.inscripcionEspecial === true;
-
-  if (clubData && !puedeInscribir) {
+  if (clubData && !abierta) {
     return (
       <div style={{ display:"flex", flexDirection:"column", alignItems:"center", gap:"1rem", padding:"2rem", textAlign:"center" }}>
         <div style={{ fontSize:48 }}><Icono nombre="candado" tam="1em" /></div>
@@ -413,7 +413,7 @@ export default function Inscripcion({ clubData, userData, torneoActivo, onVolver
                 </select>
                 {incorporaciones.filter(i => i.nombre === datos.categoria).map(i => (
                   <div key={i.id} style={{ fontSize:12, color: i.usadas >= i.max ? "#c0392b" : "#4a6070", marginTop:4 }}>
-                    <Icono nombre="info" texto />{i.max === 0 ? "Esta categoría no permite incorporaciones a mitad de año." : `Incorporaciones de mitad de año: usaste ${i.usadas} de ${i.max}.`}
+                    <Icono nombre="info" texto />{i.max === 0 ? "Esta categoría no permite incorporaciones a mitad de año." : `Incorporaciones de mitad de año: ${liga ? "el club usó" : "usaste"} ${i.usadas} de ${i.max}.`}
                   </div>
                 ))}
                 {categoriaAuto && datos.categoria && (
@@ -446,7 +446,7 @@ export default function Inscripcion({ clubData, userData, torneoActivo, onVolver
                 </MarcoFoto>
               </div>
               <button style={{ ...estilos.btn, opacity: loading ? 0.7 : 1 }} onClick={confirmarInscripcion} disabled={loading}>
-                {loading ? progreso || "Inscribiendo..." : "Confirmar inscripción"}
+                {loading ? progreso || "Inscribiendo..." : liga ? `Confirmar inscripción en ${clubData?.nombre}` : "Confirmar inscripción"}
               </button>
               <button style={estilos.btnGris} onClick={() => setPaso(2)}>← Volver</button>
             </div>

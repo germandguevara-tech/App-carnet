@@ -9,7 +9,7 @@ import Icono from "../../components/Icono";
 // Lo anterior a que existiera el historial se completa con las fechas que guarda
 // cada ficha (inscripción y última revisión).
 
-const COLOR_QUIEN = { admin: "#1e3a4a", club: "#2563eb", publico: "#7c3aed" };
+const COLOR_QUIEN = { admin: "#1e3a4a", club: "#2563eb", publico: "#7c3aed", liga: "#a8842c" };
 
 function aFecha(v) {
   if (!v) return null;

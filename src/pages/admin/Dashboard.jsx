@@ -8,6 +8,7 @@ import Categorias from "./Categorias";
 import Inscriptos from "./Inscriptos";
 import Configuracion from "./Configuracion";
 import Visualizadores from "./Visualizadores";
+import UsuariosLiga from "./UsuariosLiga";
 import Icono from "../../components/Icono";
 
 const MENU = [
@@ -16,6 +17,7 @@ const MENU = [
   { id: "categorias", label: "Categorías", icon: "lista" },
   { id: "inscriptos", label: "Inscriptos", icon: "personas" },
   { id: "visualizadores", label: "Visualizadores", icon: "ojo" },
+  { id: "liga", label: "Usuarios Liga", icon: "persona" },
   { id: "configuracion", label: "Configuración", icon: "engranaje" },
 ];
 
@@ -136,6 +138,7 @@ export default function AdminDashboard() {
         {seccion === "categorias" && <Categorias />}
         {seccion === "inscriptos" && <Inscriptos />}
         {seccion === "visualizadores" && <Visualizadores />}
+        {seccion === "liga" && <UsuariosLiga />}
         {seccion === "configuracion" && <Configuracion />}
       </div>
     </div>
