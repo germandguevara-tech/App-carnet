@@ -224,16 +224,22 @@ service cloud.firestore {
       // El admin general hace todo, en cualquier lugar de la liga
       match /{documento=**} {
         allow read: if true;
-        allow write: if esAdmin();
+        allow delete: if esAdmin();
+        // Ni el admin guarda acá el DNI o el nacimiento de alguien: esto se lee sin sesión
+        allow create, update: if esAdmin()
+          && !request.resource.data.keys().hasAny(["dni", "fechaNacimiento", "jugadorDni"]);
       }
 
       // Jugadores: los maneja "jugadores". Quien carga la planilla (goles o tarjetas)
       // puede dar de alta un refuerzo y ponerle la foto.
       // (quien está limitado a ciertas competencias, solo jugadores de esas)
+      // El DNI y el nacimiento no van acá (esto se lee sin sesión), sino en ligas_jugadores
       match /jugadores/{jug} {
-        allow create: if (puede(liga, "jugadores") || puede(liga, "goleadores") || puede(liga, "tarjetas"))
+        allow create: if !request.resource.data.keys().hasAny(["dni", "fechaNacimiento"])
+          && (puede(liga, "jugadores") || puede(liga, "goleadores") || puede(liga, "tarjetas"))
           && enCompetencia(liga, request.resource.data.get("competenciaId", ""));
-        allow update: if ((puede(liga, "jugadores")
+        allow update: if !request.resource.data.keys().hasAny(["dni", "fechaNacimiento"])
+          && ((puede(liga, "jugadores")
             && enCompetencia(liga, request.resource.data.get("competenciaId", "")))
           || ((puede(liga, "goleadores") || puede(liga, "tarjetas")) && cambiadas().hasOnly(["fotoUrl"])))
           && enCompetencia(liga, resource.data.get("competenciaId", ""));
@@ -258,7 +264,11 @@ service cloud.firestore {
               || (puedeEn(liga, c, "tarjetas")
                   && cambiadas().hasOnly(["tablaGeneralSanciones", "tablaAcumuladaSanciones"].concat(meta())));
 
-            match /suspensiones/{s}     { allow write: if puedeEn(liga, c, "tarjetas"); }
+            match /suspensiones/{s} {
+              allow delete: if puedeEn(liga, c, "tarjetas");
+              allow create, update: if puedeEn(liga, c, "tarjetas")
+                && !request.resource.data.keys().hasAny(["dni", "fechaNacimiento", "jugadorDni"]);
+            }
             match /resumenPartidos/{x}  { allow write: if puedeEn(liga, c, "armado"); }
 
             match /categorias/{cat} {
