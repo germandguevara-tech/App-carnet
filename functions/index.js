@@ -16,13 +16,9 @@ exports.cambiarPasswordUsuario = onCall(async (request) => {
     throw new HttpsError("unauthenticated", "Debes estar autenticado");
   }
 
-  const db = getFirestore();
-  const snap = await db.collection("Usuarios")
-    .where("uid", "==", request.auth.uid)
-    .limit(1)
-    .get();
-
-  if (snap.empty || snap.docs[0].data().rol !== "admin") {
+  // usuarioActual acepta el rol guardado como "rol" o "Rol", igual que el resto de la app
+  const usuario = await usuarioActual(getFirestore(), request);
+  if (usuario?.rol !== "admin") {
     throw new HttpsError("permission-denied", "No autorizado");
   }
 

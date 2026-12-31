@@ -6,6 +6,7 @@ import { PERMISOS_LIGA, PERMISO_CERRADA } from "../../utils/permisosLiga";
 import { ordenarPorNombre } from "../../utils/texto";
 import { generarEmail, s, useIsMobile, Modal, Switch, ModalCambiarPassword } from "./Visualizadores";
 import Icono from "../../components/Icono";
+import CampoClave from "../../components/CampoClave";
 
 const NUEVO = { usuario:"", password:"", torneoIds:[], permisos:["inscribir"] };
 const alternar = (lista, id) => lista.includes(id) ? lista.filter(x => x !== id) : [...lista, id];
@@ -71,7 +72,7 @@ function ModalUsuario({ usuario, torneos, isMobile, onClose, onGuardado }) {
           </div>
           <div>
             <label style={s.label}>Contraseña</label>
-            <input type="password" autoComplete="new-password" style={s.input} value={v.password} onChange={e => setV({ ...v, password:e.target.value })} placeholder="Mínimo 6 caracteres" />
+            <CampoClave autoComplete="new-password" style={s.input} value={v.password} onChange={e => setV({ ...v, password:e.target.value })} placeholder="Mínimo 6 caracteres" />
           </div>
         </div>
       )}

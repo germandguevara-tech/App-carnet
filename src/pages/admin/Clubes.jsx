@@ -8,6 +8,7 @@ import { subirFotoADrive, urlVisualizacion, eliminarArchivosDeDrive, idDeUrlDriv
 import { inicioIncorporaciones, maxIncorporaciones, usoIncorporaciones, jugadoresDelClub } from "../../utils/inscripcion";
 import { ordenarCategorias } from "../../utils/categorias";
 import Icono from "../../components/Icono";
+import CampoClave from "../../components/CampoClave";
 
 const s = {
   titulo: { fontSize:22, fontWeight:600, color:"#1e3a4a", margin:0 },
@@ -133,7 +134,7 @@ function ModalCambiarPassword({ usuario, onClose }) {
     setLoading(true); setError("");
     try {
       const fn = httpsCallable(functions, "cambiarPasswordUsuario");
-      await fn({ uid: usuario.uid, nuevaPassword: pass1 });
+      await fn({ uid: usuario.uid || usuario.docId || usuario.id, nuevaPassword: pass1 });
       setOk(true);
     } catch(err) { setError("Error: " + (err.message || "No se pudo cambiar")); }
     setLoading(false);
@@ -153,11 +154,11 @@ function ModalCambiarPassword({ usuario, onClose }) {
           <>
             <div style={{ marginBottom:12 }}>
               <label style={s.label}>Nueva contraseña</label>
-              <input type="password" style={s.input} value={pass1} onChange={e => setPass1(e.target.value)} placeholder="Mínimo 6 caracteres" />
+              <CampoClave autoComplete="new-password" style={s.input} value={pass1} onChange={e => setPass1(e.target.value)} placeholder="Mínimo 6 caracteres" />
             </div>
             <div style={{ marginBottom:12 }}>
               <label style={s.label}>Confirmar contraseña</label>
-              <input type="password" style={s.input} value={pass2} onChange={e => setPass2(e.target.value)} placeholder="Repetir contraseña" />
+              <CampoClave autoComplete="new-password" style={s.input} value={pass2} onChange={e => setPass2(e.target.value)} placeholder="Repetir contraseña" />
             </div>
             {error && <div style={{ color:"#c0392b", fontSize:12, marginBottom:8 }}>{error}</div>}
             <div style={{ display:"flex", gap:8 }}>
@@ -232,7 +233,7 @@ function ModalUsuarios({ club, onClose, torneos }) {
             </div>
             <div>
               <label style={s.label}>Contraseña</label>
-              <input style={s.input} type="password" value={form.password} onChange={e => setForm({...form, password:e.target.value})} placeholder="Mínimo 6 caracteres" />
+              <CampoClave autoComplete="new-password" style={s.input} value={form.password} onChange={e => setForm({...form, password:e.target.value})} placeholder="Mínimo 6 caracteres" />
             </div>
           </div>
           {error && <div style={{ color:"#c0392b", fontSize:12, marginBottom:8 }}>{error}</div>}
@@ -623,7 +624,7 @@ export default function Clubes() {
             </div>
             <div>
               <label style={s.label}>Contraseña</label>
-              <input type="password" style={s.input} value={form.password} onChange={e => setForm({...form, password:e.target.value})} placeholder="Mínimo 6 caracteres" />
+              <CampoClave autoComplete="new-password" style={s.input} value={form.password} onChange={e => setForm({...form, password:e.target.value})} placeholder="Mínimo 6 caracteres" />
             </div>
             <div>
               <label style={s.label}>Torneo</label>

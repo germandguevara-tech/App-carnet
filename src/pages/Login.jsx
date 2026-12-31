@@ -4,6 +4,7 @@ import { signInWithEmailAndPassword, signOut } from "firebase/auth";
 import { collection, query, where, getDocs } from "firebase/firestore";
 import { useNavigate } from "react-router-dom";
 import Icono from "../components/Icono";
+import CampoClave from "../components/CampoClave";
 
 export default function Login() {
   const [usuario, setUsuario] = useState("");
@@ -84,7 +85,7 @@ export default function Login() {
           </div>
           <div style={{ marginBottom:16 }}>
             <label style={{ fontSize:12, color:"#4a6070", fontWeight:600, textTransform:"uppercase", letterSpacing:"0.8px", display:"block", marginBottom:6 }}>Contraseña</label>
-            <input type="password" value={password} onChange={e => setPassword(e.target.value)} style={{ width:"100%", padding:"12px 14px", border:"1.5px solid #ede5d5", borderRadius:10, fontSize:15, outline:"none", boxSizing:"border-box" }} required />
+            <CampoClave autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} style={{ width:"100%", padding:"12px 14px", border:"1.5px solid #ede5d5", borderRadius:10, fontSize:15, outline:"none", boxSizing:"border-box" }} required />
           </div>
           {error && <div style={{ color:"#c0392b", fontSize:13, marginBottom:12 }}>{error}</div>}
           <button type="submit" disabled={loading} style={{ width:"100%", background:"#1e3a4a", color:"white", border:"none", borderRadius:12, padding:14, fontSize:15, fontWeight:600, cursor:loading?"not-allowed":"pointer", opacity:loading?0.7:1 }}>
