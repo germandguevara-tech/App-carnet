@@ -602,3 +602,7 @@ exports.usuariosLiga = require("./usuariosLigas").usuariosLiga;
 exports.registrarCambioLigas = require("./registroLigas").registrarCambioLigas;
 exports.borrarLigas = require("./borrarLigas").borrarLigas;
 exports.copiarInterzonal = require("./interzonal").copiarInterzonal;
+exports.registrarPrivadoLigas = require("./registroLigas").registrarPrivadoLigas;
+exports.sincronizarJugadorLigas = require("./jugadoresLigas").sincronizarJugadorLigas;
+exports.identificarJugadorLigas = require("./jugadoresLigas").identificarJugadorLigas;
+exports.jugadoresLigas = require("./jugadoresLigas").jugadoresLigas;

@@ -18,8 +18,9 @@ const { getFirestore, FieldValue, Timestamp } = require("firebase-admin/firestor
 const DURACION_MS = 365 * 24 * 60 * 60 * 1000;   // un año
 const MAX_JSON = 1500;                             // tope por campo guardado en antes/despues
 
-// Campos que no cuentan como cambio
-const IGNORAR = new Set(["modificadoPor", "modificadoEn", "actualizadoEn"]);
+// Campos que no cuentan como cambio. Los datos privados de los jugadores (ver
+// jugadoresLigas.js) tampoco se guardan acá: el registro lo leen todos los usuarios de la liga.
+const IGNORAR = new Set(["modificadoPor", "modificadoEn", "actualizadoEn", "dni", "fechaNacimiento", "jugadorDni", "personaId", "jugadorPersona"]);
 
 // Colecciones que no se registran (las escribe el servidor)
 const NO_REGISTRAR = new Set(["resumenPartidos"]);
@@ -257,4 +258,21 @@ const registrarCambioLigas = onDocumentWrittenWithAuthContext("ligas/{ligaId}/{r
   if (entrada) await db.collection("ligas_registro").add(entrada);
 });
 
-module.exports = { registrarCambioLigas, _test: { leerRuta, armarEntrada, cambiosPartido, cambiosGenericos, quienFue } };
+// Cambios de DNI o nacimiento de un jugador: se anota que cambió, sin el dato
+const registrarPrivadoLigas = onDocumentWrittenWithAuthContext("ligas_jugadores/{jugadorId}", async (event) => {
+  const a = event.data?.before?.exists ? event.data.before.data() : null;
+  const b = event.data?.after?.exists ? event.data.after.data() : null;
+  if (!a || !b || event.authType === "service_account") return;
+  const cambios = [["dni", "DNI"], ["fechaNacimiento", "Fecha de nacimiento"]].filter(([k]) => (a[k] || "") !== (b[k] || "")).map(([, n]) => `Cambió: ${n}`);
+  if (!cambios.length) return;
+  const db = getFirestore();
+  const ruta = `ligas/${b.ligaId}/jugadores/${event.params.jugadorId}`;
+  const ficha = (await db.doc(ruta).get()).data() || {};
+  await db.collection("ligas_registro").add({
+    ligaId: b.ligaId, temporadaId: ficha.temporadaId || "", competenciaId: b.competenciaId || "", zonaId: "", categoriaId: "",
+    ruta, tipo: leerRuta(ruta).tipo, accion: "cambió", titulo: nombreDoc(ficha), cambios, antes: null, despues: null,
+    ...(await quienFue(db, event)), cuando: FieldValue.serverTimestamp(), vence: Timestamp.fromMillis(Date.now() + DURACION_MS),
+  });
+});
+
+module.exports = { registrarCambioLigas, registrarPrivadoLigas, _test: { leerRuta, armarEntrada, cambiosPartido, cambiosGenericos, quienFue } };

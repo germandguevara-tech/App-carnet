@@ -120,6 +120,24 @@ service cloud.firestore {
         && request.resource.data.competenciaId == resource.data.competenciaId;
     }
 
+    // Datos privados de los jugadores (DNI y nacimiento), con el mismo id que su ficha pública.
+    // Los ve quien maneja jugadores o sanciones; los carga también quien da de alta un refuerzo
+    // desde la planilla. Se borran solos con la ficha (functions/jugadoresLigas.js).
+    match /ligas_jugadores/{id} {
+      allow read: if puedeEn(resource.data.ligaId, resource.data.competenciaId, "jugadores")
+        || puedeEn(resource.data.ligaId, resource.data.competenciaId, "tarjetas");
+      allow create: if (puede(request.resource.data.ligaId, "jugadores")
+          || puede(request.resource.data.ligaId, "goleadores")
+          || puede(request.resource.data.ligaId, "tarjetas"))
+        && enCompetencia(request.resource.data.ligaId, request.resource.data.competenciaId)
+        && request.resource.data.keys().hasOnly(["ligaId", "competenciaId", "dni", "fechaNacimiento"]);
+      allow update: if puedeEn(resource.data.ligaId, resource.data.competenciaId, "jugadores")
+        && cambiadas().hasOnly(["dni", "fechaNacimiento"]);
+      allow delete: if false;
+    }
+    // Qué DNI es cada persona: solo lo usa el servidor
+    match /ligas_personas/{id} { allow read, write: if false; }
+
     function rutaUsuarioLigas() {
       return /databases/$(database)/documents/ligas_usuarios/$(request.auth.uid);
     }
