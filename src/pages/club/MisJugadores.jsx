@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { db } from "../../firebase";
-import { collection, getDocs, query, where, doc, getDoc, updateDoc, deleteDoc, limit } from "firebase/firestore";
+import { collection, getDocs, query, where, doc, getDoc, updateDoc, deleteDoc } from "firebase/firestore";
 import { urlVisualizacion, eliminarArchivosDeDrive } from "../../utils/drive";
 import { verificarReactivacion } from "../../utils/inscripcion";
 import { ordenarNombresCategorias } from "../../utils/categorias";
@@ -55,7 +55,8 @@ export default function MisJugadores({ userData, clubData, liga = null, onVolver
     if (inscripcionVerificada.current) return;
     if (!clubData?.torneoId) {
       // Todavía no llegó el torneo del club: se carga igual y se vuelve a revisar cuando llegue
-      cargarJugadores(false);
+      // (la liga espera: solo puede leer los jugadores de sus torneos)
+      if (!liga) cargarJugadores(false);
       return;
     }
     inscripcionVerificada.current = true;
@@ -79,14 +80,14 @@ export default function MisJugadores({ userData, clubData, liga = null, onVolver
     setLoading(true);
     setInscripcionActiva(activa);
     const [snap, snapCats] = await Promise.all([
-      getDocs(query(collection(db, "jugadores_carnet"), where("clubId", "==", userData.clubId))),
+      // Solo los jugadores del torneo actual del club (no los de ediciones anteriores)
+      getDocs(query(collection(db, "jugadores_carnet"), where("clubId", "==", userData.clubId),
+        ...(clubData?.torneoId ? [where("torneoId", "==", clubData.torneoId)] : []))),
       getDocs(collection(db, "categorias_carnet")),
     ]);
     const cats = snapCats.docs.map(d => d.data());
     setCategoriasTodas(cats);
-    let lista = snap.docs.map(d => ({ id:d.id, ...d.data() }));
-    // Solo los jugadores del torneo actual del club (no los de ediciones anteriores)
-    if (clubData?.torneoId) lista = lista.filter(j => j.torneoId === clubData.torneoId);
+    const lista = snap.docs.map(d => ({ id:d.id, ...d.data() }));
     // Orden: por categoría (como en el panel) y después por apellido
     const orden = ordenarNombresCategorias([...new Set(lista.map(j => j.categoria).filter(Boolean))], cats);
     lista.sort((a, b) => {
@@ -133,14 +134,8 @@ export default function MisJugadores({ userData, clubData, liga = null, onVolver
     setOcupadoId(j.id);
     try {
       await deleteDoc(doc(db, "jugadores_carnet", j.id));
-      // Las fotos van a la papelera de Drive, salvo que otro registro las use
-      const fotos = [["fotoCarnetUrl", j.fotoCarnetUrl], ["fotoDniFrente", j.fotoDniFrente], ["fotoDniDorso", j.fotoDniDorso]].filter(([, url]) => url);
-      const libres = [];
-      for (const [campo, url] of fotos) {
-        const otros = await getDocs(query(collection(db, "jugadores_carnet"), where(campo, "==", url), limit(1)));
-        if (otros.empty) libres.push(url);
-      }
-      await eliminarArchivosDeDrive(libres);
+      // Las fotos van a la papelera de Drive, salvo que otro registro las use (lo revisa el servidor)
+      await eliminarArchivosDeDrive([j.fotoCarnetUrl, j.fotoDniFrente, j.fotoDniDorso]);
       await cargarJugadores(inscripcionActiva);
     } catch (err) {
       alert("No se pudo eliminar: " + err.message);

@@ -359,9 +359,12 @@ service cloud.firestore {
     match /config_carnet/{id}     { allow read: if usuarioActivo(); allow write: if esAdmin(); }
 
     match /jugadores_carnet/{id} {
-      // Con sesión: el club ve sus jugadores y revisa DNIs de otros clubes, el visualizador
-      // su torneo y la pantalla de verificación cualquier carnet.
-      allow read: if usuarioActivo();
+      // Cada uno lee lo suyo: el club sus jugadores, el veedor los de su torneo y la liga los de
+      // sus torneos. Lo que necesita mirar otros clubes (DNI repetido, QR de un carnet) lo hacen
+      // las funciones controlarOtroClub y verificarCarnet, que devuelven lo justo.
+      allow read: if esAdmin() || esDelClub(resource.data.clubId)
+        || (usuarioActivo() && tieneRol("visualizador") && resource.data.torneoId == datosUsuario().get("torneoId", ""))
+        || (usuarioActivo() && tieneRol("liga") && resource.data.torneoId in datosUsuario().get("torneoIds", []));
 
       // El admin hace todo: habilitar, rechazar, borrar, pasar jugadores de torneo...
       allow write: if esAdmin();

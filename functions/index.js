@@ -191,6 +191,18 @@ async function categoriasLlenas(db, ctx, clubId, torneoId, excluirId) {
   return conMax.filter(c => (ocupados[c.nombre] || 0) >= c.max).map(c => c.nombre);
 }
 
+// Otro club: solo categorías de jugadores, y si el torneo no permite varios clubes.
+// registros: fichas del mismo DNI en el torneo. Devuelve null si puede, o el mensaje de error.
+function errorDeOtroClub(ctx, registros, clubId, categoria) {
+  if (ctx.torneo.permitirVariosClubes === true || tipoDe(ctx.categorias, categoria) !== "jugador") return null;
+  const enOtros = registros
+    .filter(j => j.clubId !== clubId && j.estado !== "rechazado")
+    .filter(j => tipoDe(ctx.categorias, j.categoria) === "jugador");
+  if (enOtros.some(j => j.estado !== "inactivo")) return MSJ_OTRO_CLUB;
+  if (enOtros.length > 0 && !permitePases(ctx.torneo, ctx.categorias, categoria)) return MSJ_SIN_PASES;
+  return null;
+}
+
 // Controles: año de nacimiento, otro club / pases, cupo y "ya inscripto en este club".
 // Devuelve { error } o { existentes } (registros del mismo DNI en este club y torneo).
 async function revisar(db, ctx, { dni, clubId, torneoId, categoria, fechaNacimiento, excluirId, msjYaInscripto }) {
@@ -204,14 +216,8 @@ async function revisar(db, ctx, { dni, clubId, torneoId, categoria, fechaNacimie
   const errorAnio = errorDeAnio(ctx.torneo, ctx.categorias, categoria, fechaNacimiento);
   if (errorAnio) errores.push(errorAnio);
 
-  // Otro club (solo categorías de jugadores, y si el torneo no permite varios clubes)
-  if (ctx.torneo.permitirVariosClubes !== true && tipoNuevo === "jugador") {
-    const enOtros = registros
-      .filter(j => j.clubId !== clubId && j.estado !== "rechazado")
-      .filter(j => tipoDe(ctx.categorias, j.categoria) === "jugador");
-    if (enOtros.some(j => j.estado !== "inactivo")) errores.push(MSJ_OTRO_CLUB);
-    else if (enOtros.length > 0 && !permitePases(ctx.torneo, ctx.categorias, categoria)) errores.push(MSJ_SIN_PASES);
-  }
+  const errorOtroClub = errorDeOtroClub(ctx, registros, clubId, categoria);
+  if (errorOtroClub) errores.push(errorOtroClub);
 
   // Cupo de la categoría
   const max = maxDeCategoria(ctx.torneo, ctx.categorias, categoria);
@@ -392,6 +398,72 @@ exports.enviarInscripcionPublica = onCall(async (request) => {
 
   await db.collection("jugadores_carnet").add({ ...datosJugador, creadoEn: new Date() });
   return { ok: true };
+});
+
+// =====================================================================
+// Consultas que necesitan mirar fichas de otros clubes. Las reglas de la base solo dejan
+// leer a cada usuario lo suyo, así que las hace el servidor y devuelve lo justo.
+// =====================================================================
+
+// ¿El DNI está inscripto en otro club del torneo? Devuelve { error }: el mensaje o null.
+// data: { dni, clubId, torneoId, categoria }. No dice en qué club ni muestra datos.
+exports.controlarOtroClub = onCall(async (request) => {
+  const db = getFirestore();
+  const usuario = await usuarioActual(db, request);
+  const d = request.data || {};
+  const dni = String(d.dni ?? "").replace(/\D/g, "").slice(0, 10);
+  const clubId = texto(d.clubId, 128);
+  const torneoId = texto(d.torneoId, 128);
+  if (!dni) throw new HttpsError("invalid-argument", "Datos inválidos");
+  const ctx = usuario && await cargarContexto(db, clubId, torneoId);
+  const puede = usuario?.rol === "admin"
+    || (usuario?.rol === "club" && !!clubId && usuario.clubId === clubId && ctx?.club.torneoId === torneoId)
+    || (usuario?.rol === "liga" && (usuario.torneoIds || []).includes(torneoId));
+  if (!puede) throw new HttpsError("permission-denied", "No tenés permiso para revisar este jugador");
+  if (!ctx) throw new HttpsError("not-found", "No existe el club o el torneo");
+  const snap = await db.collection("jugadores_carnet").where("dni", "==", dni).where("torneoId", "==", torneoId).get();
+  return { error: errorDeOtroClub(ctx, snap.docs.map(x => x.data()), clubId, texto(d.categoria)) };
+});
+
+// Lo que muestra la pantalla de verificación al escanear el QR de un carnet (cualquier usuario activo).
+// El QR lleva el número del carnet, que es el de la primera ficha del jugador: con "Nueva edición"
+// se crea una ficha nueva que guarda ese número en carnetId, y la primera queda en el torneo
+// archivado. De todas las fichas de ese carnet se usa la más nueva de un torneo no archivado.
+// Devuelve { existe, archivado, jugador, club, torneo }; sin datos si no existe o está archivado.
+exports.verificarCarnet = onCall(async (request) => {
+  const db = getFirestore();
+  if (!(await usuarioActual(db, request))) throw new HttpsError("permission-denied", "Tenés que iniciar sesión");
+  const numero = texto(request.data?.numero, 128);
+  if (!numero || numero.includes("/")) return { existe: false };
+
+  const [propia, siguientes] = await Promise.all([
+    db.collection("jugadores_carnet").doc(numero).get(),
+    db.collection("jugadores_carnet").where("carnetId", "==", numero).get(),
+  ]);
+  const fichas = new Map();
+  [propia, ...siguientes.docs].filter(x => x.exists).forEach(x => fichas.set(x.id, x.data()));
+  if (fichas.size === 0) return { existe: false };
+
+  const lista = await Promise.all([...fichas.values()].map(async jugador => {
+    const snap = jugador.torneoId ? await db.collection("torneos_carnet").doc(jugador.torneoId).get() : null;
+    return { jugador, torneo: snap?.exists ? snap.data() : null };
+  }));
+  const fecha = x => x.jugador.creadoEn?.toMillis?.() || 0;
+  lista.sort((a, b) => fecha(b) - fecha(a));
+  const vigente = lista.find(x => x.torneo?.estado !== "archivado");
+  if (!vigente) return { existe: true, archivado: true };
+
+  const { jugador: j, torneo } = vigente;
+  const snapClub = j.clubId ? await db.collection("clubes_carnet").where("uid", "==", j.clubId).limit(1).get() : null;
+  const club = snapClub && !snapClub.empty ? snapClub.docs[0].data() : null;
+  const campos = ["apellido", "nombre", "dni", "fechaNacimiento", "categoria", "estado", "fotoCarnetUrl", "carnetVenceAnio"];
+  return {
+    existe: true,
+    archivado: false,
+    jugador: Object.fromEntries(campos.map(c => [c, j[c] ?? ""])),
+    club: club && { nombre: club.nombre || "", logoUrl: club.logoUrl || "" },
+    torneo: torneo && { nombre: torneo.nombre || "", carnetVenceAnio: torneo.carnetVenceAnio || "" },
+  };
 });
 
 // =====================================================================

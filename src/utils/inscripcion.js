@@ -1,16 +1,8 @@
-import { db } from "../firebase";
+import { db, functions } from "../firebase";
+import { httpsCallable } from "firebase/functions";
 import { collection, getDocs, getDoc, doc, query, where } from "firebase/firestore";
 
-export const MSJ_OTRO_CLUB = "Este jugador ya está inscripto en otro club";
-export const MSJ_SIN_PASES = "Este jugador estuvo inscripto en otro club y este torneo no permite pases";
-
-// ¿La categoría (por nombre) permite pases en este torneo?
-export function categoriaPermitePases(torneo, categorias, categoriaNombre) {
-  if (torneo?.noPermitirPases !== true) return true;
-  const catId = categorias.find(c => c.nombre === categoriaNombre)?.id;
-  const item = (torneo.categorias || []).find(c => typeof c === "object" && c.id === catId);
-  return item?.permitePases === true;
-}
+const controlarOtroClub = httpsCallable(functions, "controlarOtroClub");
 
 // Años de nacimiento permitidos en una categoría del torneo (item = { anioNacDesde, anioNacHasta }).
 // Devuelve null si no tiene años cargados. Si tiene uno solo, el otro extremo queda abierto.
@@ -44,25 +36,14 @@ export function verificarAnio({ torneo, categorias, categoriaNombre, fechaNacimi
 // - torneo: datos del torneo (permitirVariosClubes, noPermitirPases, categorias)
 // - categorias: categorías del torneo con { id, nombre, tipo }
 // Solo aplica a categorías de tipo "jugador" (delegados y técnicos quedan afuera).
-export async function verificarOtroClub({ dni, torneo, torneoId, clubId, categorias, categoriaNombre, excluirId }) {
+// Lo revisa el servidor: el club no puede leer las fichas de los otros clubes.
+export async function verificarOtroClub({ dni, torneo, torneoId, clubId, categorias, categoriaNombre }) {
   if (!dni || !torneoId || torneo?.permitirVariosClubes === true) return null;
   const tipoNuevo = categorias.find(c => c.nombre === categoriaNombre)?.tipo || "jugador";
   if (tipoNuevo !== "jugador") return null;
 
-  const snap = await getDocs(query(
-    collection(db, "jugadores_carnet"),
-    where("dni", "==", dni),
-    where("torneoId", "==", torneoId)
-  ));
-  const enOtrosClubes = snap.docs
-    .filter(d => d.id !== excluirId)
-    .map(d => d.data())
-    .filter(j => j.clubId !== clubId && j.estado !== "rechazado")
-    .filter(j => (categorias.find(c => c.nombre === j.categoria)?.tipo || "jugador") === "jugador");
-
-  if (enOtrosClubes.some(j => j.estado !== "inactivo")) return MSJ_OTRO_CLUB;
-  if (enOtrosClubes.length > 0 && !categoriaPermitePases(torneo, categorias, categoriaNombre)) return MSJ_SIN_PASES;
-  return null;
+  const { data } = await controlarOtroClub({ dni, clubId, torneoId, categoria: categoriaNombre });
+  return data.error;
 }
 
 // Devuelve la lista de nombres de categorías que ya tienen el cupo completo

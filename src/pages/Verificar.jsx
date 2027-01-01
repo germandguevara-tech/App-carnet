@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
-import { db } from "../firebase";
-import { doc, getDoc, getDocs, collection, query, where } from "firebase/firestore";
+import { functions } from "../firebase";
+import { httpsCallable } from "firebase/functions";
 import { useParams } from "react-router-dom";
 import { urlVisualizacion } from "../utils/drive";
 import { textoVencimientoCarnet } from "../utils/carnet";
@@ -14,28 +14,8 @@ const MOTIVO_NO_HABILITADO = {
   reactivacion_solicitada: "Reactivación pendiente de revisión",
 };
 
-// Busca la ficha vigente de un carnet. El QR lleva el número del carnet, que es el de la
-// primera ficha del jugador: con "Nueva edición" se crea una ficha nueva que guarda ese
-// número en carnetId, y la primera queda en el torneo archivado. De todas las fichas de
-// ese carnet se usa la más nueva de un torneo no archivado.
-// Devuelve { jugador, torneo }, o null si el carnet no existe.
-async function buscarFichaVigente(numero) {
-  const [propia, siguientes] = await Promise.all([
-    getDoc(doc(db, "jugadores_carnet", numero)),
-    getDocs(query(collection(db, "jugadores_carnet"), where("carnetId", "==", numero))),
-  ]);
-  const fichas = new Map();
-  [propia, ...siguientes.docs].filter(d => d.exists()).forEach(d => fichas.set(d.id, { id: d.id, ...d.data() }));
-  if (fichas.size === 0) return null;
-
-  const lista = await Promise.all([...fichas.values()].map(async jugador => {
-    const snap = jugador.torneoId ? await getDoc(doc(db, "torneos_carnet", jugador.torneoId)) : null;
-    return { jugador, torneo: snap?.exists() ? snap.data() : null };
-  }));
-  const fecha = x => x.jugador.creadoEn?.toMillis?.() || 0;
-  lista.sort((a, b) => fecha(b) - fecha(a));
-  return lista.find(x => x.torneo?.estado !== "archivado") || lista[0];
-}
+// Busca el carnet en el servidor, que devuelve solo lo que muestra esta pantalla
+const verificarCarnet = httpsCallable(functions, "verificarCarnet");
 
 // Pantalla que se abre al escanear el QR de un carnet.
 // - idJugador / embebido: la pestaña Verificar del club la muestra dentro de su propia pantalla.
@@ -45,6 +25,7 @@ export default function Verificar({ idJugador, embebido = false }) {
   const [jugador, setJugador] = useState(null);
   const [club, setClub] = useState(null);
   const [torneo, setTorneo] = useState(null);
+  const [archivado, setArchivado] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -53,12 +34,12 @@ export default function Verificar({ idJugador, embebido = false }) {
   async function cargarJugador() {
     setLoading(true); setError("");
     try {
-      const ficha = await buscarFichaVigente(id);
-      if (!ficha) { setError("Jugador no encontrado"); setLoading(false); return; }
-      const snapClub = await getDocs(query(collection(db, "clubes_carnet"), where("uid", "==", ficha.jugador.clubId)));
-      setJugador(ficha.jugador);
-      setClub(snapClub.empty ? null : snapClub.docs[0].data());
-      setTorneo(ficha.torneo);
+      const { data } = await verificarCarnet({ numero: id });
+      if (!data.existe) { setError("Jugador no encontrado"); setLoading(false); return; }
+      setArchivado(data.archivado);
+      setJugador(data.jugador || null);
+      setClub(data.club || null);
+      setTorneo(data.torneo || null);
     } catch (e) {
       setError("Error al cargar el carnet");
     }
@@ -76,7 +57,6 @@ export default function Verificar({ idJugador, embebido = false }) {
   );
 
   // Carnet inexistente, o de un torneo archivado: no se muestra ningún dato del jugador
-  const archivado = torneo?.estado === "archivado";
   if (error || archivado) return (
     <div style={{ ...fondo, display:"flex", alignItems:"center", justifyContent:"center", minHeight: embebido ? 260 : "100vh" }}>
       <div style={{ width:"100%", maxWidth:380, background:"#fdecea", borderRadius:16, padding:"2rem 1.25rem", textAlign:"center", fontFamily:"sans-serif" }}>
